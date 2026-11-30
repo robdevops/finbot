@@ -106,6 +106,9 @@ Ground rules from the owner:
     - its own command, not `/schedule`: `/rss add <url>`, `/rss list` (the chat's feeds numbered, each by its
       feed's title), `/rss del <number>`;
     - Signalbot polls each URL once for every chat that follows it, and a feed added now posts nothing old;
+    - one poll interval for every feed, `RSS_INTERVAL` in Signalbot's config (a duration, default `15m`, at least
+      `1m`): no per-feed timing and no quiet hours, an item posting when it is found, silent where the network
+      allows; each fetch a conditional GET (ETag, Last-Modified), a feed that fails or answers 429 backed off;
     - `/schedule list` is split into groups under headings, as finbot's `/jobs` is: one per command it runs,
       reminders (plain texts) last, and the RSS feeds the user added as one more group;
   - the `/AAPL` shortcut, through a Signalbot catch-all.
@@ -138,7 +141,7 @@ Ground rules from the owner:
 | Server key `silent` | `mcp.go`, `plain.go` | S |
 | Per-command `allowed` policy (`/watchlist` admins and mods) | `mcp.go`, `plain.go`, `kit/allow` | S |
 | `help` and `aliases` keys on `chat_commands`: `/<command> help` answers the help text plus aliases, and the first line is the menu description; command-only servers listed in the `/help` intro | `mcp.go`, `plain.go`, `bot/answer.go` | S |
-| RSS notifier: new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat | a new `internal/features/rss` | M |
+| RSS notifier: `/rss add|list|del`; new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat, polled every `RSS_INTERVAL` (default 15m) | a new `internal/features/rss` | M |
 | `/schedule list` grouped under headings (by command, reminders last, the user's RSS feeds as a group) | `schedule.go` | S |
 | `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
 | Signal: drop link URLs from a message with many links, keep them in short ones | `internal/signal/markdown.go`, `send.go` | S |
