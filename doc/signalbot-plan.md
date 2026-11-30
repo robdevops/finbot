@@ -1,6 +1,10 @@
 # Status
 - robdevops/signalbot#43 (RFC 9557 zones in `/schedule`, help examples) is merged to `main` as 4179034.
-- robdevops/signalbot#44 (phase 1, the Signalbot prerequisites) is merged to `main` as a1769d4. Scheduled runs: the core
+- robdevops/signalbot#44 (phase 1, the Signalbot prerequisites) is merged to `main` as a1769d4.
+- robdevops/signalbot#45 (the rest of `/schedule`) is merged as ed05a50: ISO 8601 repeats (`every P3D`, `every 20 minutes`,
+  `every second month`), weekdays (`every weekday`, `every tue-sat`, `every mon,wed,fri`, `every 20 minutes on weekdays`),
+  `/schedule off|on N`, same-time runs in a chat 5s apart, and scheduled MCP calls that wait up to 10s for a place.
+  Daily windows (`between 9am and 5pm`) were left out. Scheduled runs: the core
   marks what `Deliver` made `Message.Delivered`, and the call's `_meta` carries
   `io.github.robdevops.signalbot/scheduled`. Also in it: the `silent` key, `Caps.Text` (buttons only on one-message
   text), `help`, `aliases` (hidden from menus, still recognised) and `allowed` on chat commands (`Host.Describe`), and
