@@ -9,6 +9,10 @@
   `io.github.robdevops.signalbot/scheduled`. Also in it: the `silent` key, `Caps.Text` (buttons only on one-message
   text), `help`, `aliases` (hidden from menus, still recognised) and `allowed` on chat commands (`Host.Describe`), and
   an intro line for command-only servers.
+- robdevops/signalbot#46 (buttons for plain servers) is merged as 191f048: a plain answer's result `_meta` declares
+  buttons (rows of `{label, data, highlight}`) and an `onPress` tool hidden from the model; a press calls it with
+  `{"press": data}`, honours the command's `allowed`, and redraws the post in place; posts are kept in
+  `mcp-posts.json`; data starting `rerun` or `feed=` is reserved.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
@@ -97,7 +101,8 @@ Ground rules from the owner:
   - a general nth-birthday wish, as a Signalbot `/schedule` text placeholder `{years since YYYY-MM-DD}` (giving
     "4th"). For example, `/schedule "🎂 Happy {years since 2022-08-18} birthday, Sam!" 2027-08-18T08:30 every
     year` works in any chat. finbot's reminders, the birthday included, become `/schedule` texts;
-  - podcasts **move into Signalbot** (new episodes of a feed URL, per chat), leaving finbot;
+  - podcasts **move into Signalbot** as a general RSS/Atom notifier: any feed URL a chat follows (podcasts, blogs,
+    releases, news), each new item posted once, per chat; finbot's podcasts report leaves finbot;
   - the `/AAPL` shortcut, through a Signalbot catch-all.
 - **Migration:**
   - all chats' watchlists are merged into the owner list;
@@ -123,12 +128,12 @@ Ground rules from the owner:
 | `/schedule on|off N` | `schedule.go` | S |
 | `Message.Scheduled`, sent as `_meta` scheduled on plain calls; a scheduled empty result posts nothing, and a failure DMs the owner | `schedule.go`, `bot/host.go`, `mcp/plain.go` | S |
 | Scheduled calls queue for a slot instead of answering busy | `mcp/direct.go`, `plain.go` | S |
-| Addon buttons for plain servers: the same `…/buttons` + `…/onPress` result `_meta`, plus `highlight` on `ext.Button`. A press calls onPress with `{"press": data}`, and its result replaces the post in place (as rerun); the post is saved in `mcp-posts.json` | `mcp/buttons.go`, `rerun.go`, `plain.go`, `addon/types.go`, `schema.json` | M |
+| **Done** (robdevops/signalbot#46, merged as 191f048): addon buttons for plain servers: the same `…/buttons` + `…/onPress` result `_meta`, plus `highlight` on `ext.Button`. A press calls onPress with `{"press": data}`, and its result replaces the post in place (as rerun); the post is saved in `mcp-posts.json` | `mcp/buttons.go`, `rerun.go`, `plain.go`, `addon/types.go`, `schema.json` | M |
 | Feed option: DMs start off | `mcp/feeds.go` | S |
 | Server key `silent` | `mcp.go`, `plain.go` | S |
 | Per-command `allowed` policy (`/watchlist` admins and mods) | `mcp.go`, `plain.go`, `kit/allow` | S |
 | `help` and `aliases` keys on `chat_commands`: `/<command> help` answers the help text plus aliases, and the first line is the menu description; command-only servers listed in the `/help` intro | `mcp.go`, `plain.go`, `bot/answer.go` | S |
-| Podcasts: new episodes of a feed URL, per chat | a new `internal/features/podcasts` | M |
+| RSS notifier: new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat | a new `internal/features/rss` | M |
 | `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
 | Signal: drop link URLs from a message with many links, keep them in short ones | `internal/signal/markdown.go`, `send.go` | S |
 | Pin for scheduled plain answers (result `_meta`) | `plain.go`, network senders | M |
@@ -183,8 +188,8 @@ Ground rules from the owner:
      saving.
 5. **Feed:** event log, kinds, feed DMs starting off.
    - Milestone: a new Sharesight trade is posted once to each subscribed chat.
-6. **Extras:** pin, the `{years since}` placeholder, podcasts in Signalbot, Signal's long-link lists, the `/AAPL`
-   fallback, `/finhelp`, `/<command> help`.
+6. **Extras:** pin, the `{years since}` placeholder, the RSS notifier in Signalbot (podcasts and any other feed),
+   Signal's long-link lists, the `/AAPL` fallback, `/finhelp`, `/<command> help`.
 7. **Cutover**, per network: migrate, hand the token to Signalbot, switch off finbot's listener for it. The
    network's code is retired once all three are done.
 
