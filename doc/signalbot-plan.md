@@ -102,7 +102,12 @@ Ground rules from the owner:
     "4th"). For example, `/schedule "🎂 Happy {years since 2022-08-18} birthday, Sam!" 2027-08-18T08:30 every
     year` works in any chat. finbot's reminders, the birthday included, become `/schedule` texts;
   - podcasts **move into Signalbot** as a general RSS/Atom notifier: any feed URL a chat follows (podcasts, blogs,
-    releases, news), each new item posted once, per chat; finbot's podcasts report leaves finbot;
+    releases, news), each new item posted once, per chat; finbot's podcasts report leaves finbot:
+    - its own command, not `/schedule`: `/rss add <url>`, `/rss list` (the chat's feeds numbered, each by its
+      feed's title), `/rss del <number>`;
+    - Signalbot polls each URL once for every chat that follows it, and a feed added now posts nothing old;
+    - `/schedule list` is split into groups under headings, as finbot's `/jobs` is: one per command it runs,
+      reminders (plain texts) last, and the RSS feeds the user added as one more group;
   - the `/AAPL` shortcut, through a Signalbot catch-all.
 - **Migration:**
   - all chats' watchlists are merged into the owner list;
@@ -134,6 +139,7 @@ Ground rules from the owner:
 | Per-command `allowed` policy (`/watchlist` admins and mods) | `mcp.go`, `plain.go`, `kit/allow` | S |
 | `help` and `aliases` keys on `chat_commands`: `/<command> help` answers the help text plus aliases, and the first line is the menu description; command-only servers listed in the `/help` intro | `mcp.go`, `plain.go`, `bot/answer.go` | S |
 | RSS notifier: new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat | a new `internal/features/rss` | M |
+| `/schedule list` grouped under headings (by command, reminders last, the user's RSS feeds as a group) | `schedule.go` | S |
 | `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
 | Signal: drop link URLs from a message with many links, keep them in short ones | `internal/signal/markdown.go`, `send.go` | S |
 | Pin for scheduled plain answers (result `_meta`) | `plain.go`, network senders | M |
