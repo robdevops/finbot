@@ -339,5 +339,20 @@ class DirectMessages(FinbotCase):
 		self.assertIn('schedule: slack:C1: updated', log.getvalue())
 
 
+class PodcastTitles(FinbotCase):
+	"""A podcasts job's name in .jobs, from its feed's title (state, in a fresh data dir)."""
+
+	def test_podcasts_named_by_title(self):
+		"""Once the feed has been read, its job is named by the feed's title, its spaces collapsed and cut short; a
+		title that changes is noted again, and a feed without one keeps the one noted."""
+		url = 'https://example.com/titled.rss'
+		podcasts.note_title(url, '  Money\n Cafe ')
+		self.assertEqual(podcasts.job([url])[0], 'podcasts Money Cafe')
+		podcasts.note_title(url, None)
+		self.assertEqual(podcasts.job([url])[0], 'podcasts Money Cafe')
+		podcasts.note_title(url, 'x' * 60)
+		self.assertEqual(podcasts.job([url])[0], 'podcasts ' + 'x' * (podcasts.TITLE_MOST - 1) + '…')
+
+
 if __name__ == '__main__':
 	unittest.main()

@@ -1,7 +1,7 @@
 """The scheduler (lib/jobs.py): each chat's jobs (the default ones and those it added) and the system jobs running on a
 fake clock, across the clocks' changes; .jobs in a chat, its menu of buttons and the steps of Add; each job run in the
 bot's process, past its deadline too."""
-import contextlib, datetime, io, os, re, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, datetime, hashlib, io, os, re, subprocess, sys, tempfile, threading, time, unittest
 import zoneinfo
 from pathlib import Path
 from unittest import mock
@@ -567,6 +567,20 @@ class ChatBase(SchedulerBase):
 
 class JobsInChat(ChatBase):
 	"""What a chat types: .jobs lists its jobs; run, toggle, add and del; next and system."""
+
+	def test_a_podcast_is_named_by_its_feed(self):
+		"""A podcasts job added is read at once and named in .jobs by its feed's title; one whose feed cannot be read
+		is named by its hash, and added all the same."""
+		from lib.reports import podcasts
+		feed = b'<rss><channel><title>Money Cafe</title></channel></rss>'
+		self.patch(podcasts.net, 'get', lambda url, **k: mock.Mock(content=feed, raise_for_status=lambda: None))
+		self.command('.jobs add podcasts https://example.com/feed.rss hourly')
+		self.assertIn('podcasts Money Cafe · hourly', '\n'.join(self.replies[-1][1]))
+		self.patch(podcasts.net, 'get', mock.Mock(side_effect=RuntimeError('down')))
+		with contextlib.redirect_stderr(io.StringIO()):
+			self.command('.jobs add podcasts https://example.com/other.rss hourly')
+		hashed = hashlib.md5(b'https://example.com/other.rss').hexdigest()[:8]
+		self.assertIn(f'podcasts {hashed} · hourly', '\n'.join(self.replies[-1][1]))
 
 	def test_add_list_and_remove(self):
 		"""A job is added; the list shows each job with its number, its switch, * till it runs, its name and its

@@ -603,6 +603,8 @@ class Scheduler:
 			if len(entries) >= MAX_JOBS:
 				raise ScheduleError(f'{MAX_JOBS} jobs is the most a chat may add: delete one first')
 			entries.append(job.stored())
+		if hasattr(job.module, 'added'): # what the action learns of a new job, such as a feed's title for its name
+			job.module.added(**job.kwargs)
 		self.change(chat, append)
 		return self.number(chat, job.key)
 
