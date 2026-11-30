@@ -1,5 +1,10 @@
 # Status
 - robdevops/signalbot#43 (RFC 9557 zones in `/schedule`, help examples) is merged to `main` as 4179034.
+- robdevops/signalbot#44 (phase 1, the Signalbot prerequisites) is merged to `main` as a1769d4. Scheduled runs: the core
+  marks what `Deliver` made `Message.Delivered`, and the call's `_meta` carries
+  `io.github.robdevops.signalbot/scheduled`. Also in it: the `silent` key, `Caps.Text` (buttons only on one-message
+  text), `help`, `aliases` (hidden from menus, still recognised) and `allowed` on chat commands (`Host.Describe`), and
+  an intro line for command-only servers.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
@@ -161,7 +166,7 @@ Ground rules from the owner:
   publishes the port.
 
 ## Phases
-1. **Signalbot prerequisites**, once the branch is on `main`: scheduled flag and quiet runs, silent,
+1. **Done (#44):** **Signalbot prerequisites**, once the branch is on `main`: scheduled flag and quiet runs, silent,
    `help` / `aliases` / `allowed`, the `oneMessage` fix.
 2. **finbot MCP core:** the SDK server thread, auth, tools, Markdown, images, the one watchlist, the config
    generator.
