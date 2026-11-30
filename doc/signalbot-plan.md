@@ -13,6 +13,7 @@
   buttons (rows of `{label, data, highlight}`) and an `onPress` tool hidden from the model; a press calls it with
   `{"press": data}`, honours the command's `allowed`, and redraws the post in place; posts are kept in
   `mcp-posts.json`; data starting `rerun` or `feed=` is reserved.
+- robdevops/signalbot#48 (`/rss add|list|del`, feeds checked every `RSS_INTERVAL`) is open.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
