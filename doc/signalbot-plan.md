@@ -1,0 +1,177 @@
+# finbot as a plain MCP server for Signalbot
+
+## Context
+finbot serves Telegram, Slack and Discord itself. It is to become a **plain MCP server** (not an addon), like
+ecobot. Its main client is Signalbot (robdevops/signalbot), but it should work with any MCP client. Signalbot's
+branch `claude/busy-maxwell-jo5ojy` (b6091c1) serves Signal, Telegram, Slack and Discord from one process. **Work
+starts once that branch is merged to `main`;** this plan is written against it.
+
+MCP becomes finbot's only path. finbot's own networks stay until the owner is happy, then are retired network by
+network, and Signalbot takes over their bot tokens.
+
+Ground rules from the owner:
+- Signalbot's way, accepting small behaviour changes, each asked.
+- `/command` only.
+- Typed commands run direct (no model call).
+- The model answers plain questions through Signalbot's Yahoo and Sharesight connectors, plus finbot's one model
+  tool, `watchlist`.
+- finbot keeps its own Yahoo, Sharesight, Short Man and Simply Wall St access.
+
+## What Signalbot (b6091c1) gives a plain server today (verified)
+- **Transport:** Streamable HTTP (`url` + `headers`) or stdio, MCP `2025-06-18`.
+- **`chat_commands`:** `tool`, `direct`, `timeout` (15 s default, ≤ 2 min), fixed `args`, one varying `arg`
+  (≤ 200 runes), `values`, `require_arg`, `example`, `resource` (`mcp.go:68-89`, `plain.go:99-119`).
+- **No identity:** a call carries no chat and no sender (`plain.go:22-26`). `initialize` names the networks.
+- **Answers:** ≤ 4000 runes and ≤ 4 PNGs. An empty answer posts "<title> had nothing to show.". Up to 2 direct
+  calls at a time.
+- **Rerun buttons:** one highlighted button per `values` entry, edited in place, kept across restarts
+  (`rerun.go`). Only one argument varies.
+- **Feeds:** `{identity, kinds, items}` read every 30 s. Each item is posted once per subscribed chat; chats toggle
+  kinds (`/alerts`, renameable), group admins decide, DMs are auto-subscribed, posts are silent
+  (`feeds.go`, `docs/FEEDS.md`).
+- **`/schedule`:** runs a `/command` as if typed. It repeats hourly to yearly, in `TZ` or at a fixed offset. It is
+  made in a DM by `SCHEDULE_ALLOWED_USERS` (admins and mods), owned per user.
+- **Markup:** Markdown converted per network, with no escape. Signal shows link URLs raw.
+
+## Decisions
+**Product**
+- **One owner watchlist** shared by every chat (ecobot's way; the server knows nothing of chats). Reports cover it
+  plus the Sharesight holdings.
+- **`/watchlist` is gated to admins and mods** (viewing and changing) by Signalbot. `del` takes several tickers.
+- **Event reports go to finbot's feed:** trades, rating, milestone and threshold movers (midsession, premarket,
+  close).
+  - finbot's own timer decides when to check: Sharesight polling, market closes in their zones.
+  - The timer is administered in `settings.conf`: one setting per check, in finbot's schedule English with a zone
+    (e.g. `feed_trades=every 20 mins from mon 9am to sat 3pm Sydney`, `feed_movers_us=weekdays at 4:30pm New
+    York`). The defaults are today's catalog times, applied on SIGHUP, read by `lib/when.py`.
+  - Signalbot posts each event once to each subscribed chat. Feed DMs start off.
+- **Clock reports go to `/schedule`:** performance, periodic movers, earnings, shorts and reminders, each run at
+  the time a chat chooses. There are no server-declared defaults: Signalbot may run without finbot, and many chats
+  aren't about finance. Converting jobs prints the `/schedule` commands to enter in each chosen group.
+- **Buttons:** every finbot button is ported (periods, pickers and pages, treemap groupings, compare ticks,
+  watchlist Edit) through Signalbot's existing addon button format, opened to plain servers. finbot's ≤ 64-byte
+  data stays as it is. On Signal, typed forms plus a hint line.
+- **Quiet and failed scheduled runs:** a quiet run posts nothing; a failed one DMs its owner. All finbot answers
+  are silent where the network allows (Telegram, Discord).
+- **Markup is the network's:** finbot always writes the same Markdown, links included, and each Signalbot network
+  decides how to render or strip it, previews included (as finbot's own architecture leaves it to each dialect).
+  On Signal, Signalbot keeps a link's URL in short replies but drops the URLs from a message with many links.
+- **Finding commands:**
+  - `/<command> help` shows a command's help text and its aliases. Its first line is the menu description.
+  - `aliases`: compare, history, profile, dividends, premarket, session.
+  - finbot's full help as `/finhelp`, and finbot's commands in Signalbot's `/help` intro.
+- **Kept:**
+  - the pinned monthly earnings report;
+  - a general nth-birthday wish, as a Signalbot `/schedule` text placeholder `{years since YYYY-MM-DD}` (giving
+    "4th"). For example, `/schedule "🎂 Happy {years since 2022-08-18} birthday, Sam!" 2027-08-18T08:30 every
+    year` works in any chat. finbot's reminders, the birthday included, become `/schedule` texts;
+  - podcasts **move into Signalbot** (new episodes of a feed URL, per chat), leaving finbot;
+  - the `/AAPL` shortcut, through a Signalbot catch-all.
+- **Migration:**
+  - all chats' watchlists are merged into the owner list;
+  - a util prints each chat's jobs, defaults and added alike, as `/schedule` commands to enter in the chosen
+    group;
+  - the feed's event log is seeded from the newest per-chat records, so cutover posts no old events;
+  - Signalbot takes the tokens at each network's cutover.
+
+**Technical**
+- **The mcp SDK** (pinned, as ecobot), Streamable HTTP at `/mcp`, a bearer token per client (`AUTH_TOKENS`,
+  generated if unset), and allowed Host headers. OAuth comes later, if remote connectors are wanted.
+- **One process:**
+  - `bot.py` starts the MCP server in a thread with its own asyncio loop. Handlers run finbot's threaded code via
+    `anyio.to_thread`, so `cache.lock` and `state.edit` stay valid.
+  - finbot runs from a venv with `--system-site-packages`: Debian's packages plus the SDK.
+  - The SDK goes in `requirements-optional.txt`, imported only inside the MCP mode.
+
+## Signalbot changes (to make after the branch merges; push access to robdevops/signalbot needed)
+| Change | Where | Size |
+|---|---|---|
+| RFC 9557 times (`2026-12-01T16:30[America/New_York]`), place names (`16:30 New York`), zone kept through DST, shown in list | `internal/features/schedule/when.go`, `parse.go`, `schedule.go` | M |
+| ISO 8601 duration repeats (`every PT20M`, `every 20 minutes`), weekday sets, half-year | same | M |
+| `/schedule on|off N` | `schedule.go` | S |
+| `Message.Scheduled`, sent as `_meta` scheduled on plain calls; a scheduled empty result posts nothing, and a failure DMs the owner | `schedule.go`, `bot/host.go`, `mcp/plain.go` | S |
+| Scheduled calls queue for a slot instead of answering busy | `mcp/direct.go`, `plain.go` | S |
+| Addon buttons for plain servers: the same `…/buttons` + `…/onPress` result `_meta`, plus `highlight` on `ext.Button`. A press calls onPress with `{"press": data}`, and its result replaces the post in place (as rerun); the post is saved in `mcp-posts.json` | `mcp/buttons.go`, `rerun.go`, `plain.go`, `addon/types.go`, `schema.json` | M |
+| Feed option: DMs start off | `mcp/feeds.go` | S |
+| Server key `silent` | `mcp.go`, `plain.go` | S |
+| Per-command `allowed` policy (`/watchlist` admins and mods) | `mcp.go`, `plain.go`, `kit/allow` | S |
+| `help` and `aliases` keys on `chat_commands`: `/<command> help` answers the help text plus aliases, and the first line is the menu description; command-only servers listed in the `/help` intro | `mcp.go`, `plain.go`, `bot/answer.go` | S |
+| Podcasts: new episodes of a feed URL, per chat | a new `internal/features/podcasts` | M |
+| `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
+| Signal: drop link URLs from a message with many links, keep them in short ones | `internal/signal/markdown.go`, `send.go` | S |
+| Pin for scheduled plain answers (result `_meta`) | `plain.go`, network senders | M |
+| Catch-all `fallback` tool for unknown `/words` | `mcp.go`, `feature/command.go` | S |
+| `oneMessage` checks the network's text limit (a bug for every plain server) | `rerun.go` | S |
+
+## finbot changes
+- **`lib/mcp_server.py`** (new), the SDK server:
+  - auth and the host check;
+  - one tool per primary command (`worker.slash_commands()`), each taking `{"text": …}`. A tool runs
+    `worker.read` / `read_args` / `answered` through a collecting transport;
+  - the `watchlist` model tool: read-only JSON in ecobot's description style;
+  - `finbot://feed`;
+  - the buttons `_meta` built from finbot's existing `Button` rows, with `onPress` the `press` tool, which runs
+    `worker.process_callback`.
+- **`lib/mcp_transport.py`** (new): a `Transport` registered in `delivery.REPLIES`. It gathers lines and `Chart`
+  specs (drawn by `render.draw`) into text and `ImageContent`. Its `scheduled` comes from `_meta`, so
+  `answer.Nothing` gives empty content on scheduled runs and its lines when typed.
+- **`lib/dialects.py`:** a `Markdown` dialect (`**`, `_`, `~~`, `[t](url)`), with `escape` as `html.unescape`
+  only, the same for every network.
+- **`lib/watchlist.py`:** one list for every chat. On the MCP path, Signalbot's `allowed` policy is the gate;
+  finbot's own networks keep today's behaviour until retired.
+- **`lib/feed.py`** (new): the event log (identity, string ids, kinds, `expires`, charts) that trades, rating,
+  milestone and movers append to from finbot's scheduler (podcasts leave finbot). Their records become global.
+- **`lib/jobs.py`:** keeps the system jobs and the feed's timers; chat jobs go when the networks retire.
+- **`bot.py`:** starts the MCP thread when `MCP_BIND` is set.
+- **New commands:** `/finhelp`, and `/watchlist add|del` taking several tickers.
+- **Removed on the MCP path:** `podcasts`, the birthday reminder.
+- **New utils:**
+  - `util/signalbot_config.py` prints the `/etc/signalbot-mcp.json` entry: `url`, `headers`, `chat_commands`
+    with `help`, `timeout`, `aliases` and `allowed`, `feed`, `silent`, `fallback`, `keyboard`, `allowed_tools`,
+    `keywords`;
+  - `util/migrate_signalbot.py` merges the watchlists, prints the jobs and seeds the feed log.
+- **Config:** each new key lands in all three places:
+  - startup keys (`MCP_BIND`, `AUTH_TOKENS`, `MCP_ALLOWED_HOSTS`): `Env`, `defaults/finbot.env` and the keys
+    table;
+  - settings (the feed timers, `feed_*`): `Settings`, `defaults/settings.conf` and `doc/configuration.md`.
+- **Docs:** `doc/signalbot.md` (new), `doc/classes.md`, the README link. Docker installs the SDK from pip and
+  publishes the port.
+
+## Phases
+1. **Signalbot prerequisites**, once the branch is on `main`: scheduled flag and quiet runs, silent,
+   `help` / `aliases` / `allowed`, the `oneMessage` fix.
+2. **finbot MCP core:** the SDK server thread, auth, tools, Markdown, images, the one watchlist, the config
+   generator.
+   - Milestone: `/price AAPL 1y` answers in Signal and Telegram through Signalbot, and in Claude Code as a second
+     client.
+3. **Buttons:** addon buttons opened to plain servers in Signalbot, emitted by finbot.
+   - Milestone: period buttons, compare ticks and watchlist Edit on Telegram, Slack and Discord.
+4. **Schedules:** RFC 9557 zones, durations, weekday sets, half-year, on/off, queueing.
+   - Milestone: the printed `/schedule` commands, entered in a group, post at New York's close through daylight
+     saving.
+5. **Feed:** event log, kinds, feed DMs starting off.
+   - Milestone: a new Sharesight trade is posted once to each subscribed chat.
+6. **Extras:** pin, the `{years since}` placeholder, podcasts in Signalbot, Signal's long-link lists, the `/AAPL`
+   fallback, `/finhelp`, `/<command> help`.
+7. **Cutover**, per network: migrate, hand the token to Signalbot, switch off finbot's listener for it. The
+   network's code is retired once all three are done.
+
+## Verification
+- **Tests:** `.venv/bin/python -m unittest discover -s tests -b` stays green. A new `tests/test_mcp.py` drives the
+  server offline through the SDK's in-memory client session, on the fixtures in `tests/common.py`. It covers:
+  - every command's tool;
+  - text and PNG blocks;
+  - usage lines;
+  - `Nothing`, typed and scheduled;
+  - the buttons `_meta` and presses;
+  - the feed's ids and expiry;
+  - auth refusal;
+  - a check that every `Command` is a tool or listed as left out.
+- **Other networks unchanged:** `util/record_outputs.py --against <base>` shows no difference for Telegram, Slack
+  and Discord until each is retired.
+- **A blocked-import test** starts finbot without the SDK installed (the optional-library rule).
+- **By hand:**
+  - point Signalbot's `MCP_CONFIG` at the printed entry and check commands, buttons, `/schedule` with
+    `[America/New_York]`, and `/alerts` kinds on each network;
+  - connect Claude Code or MCP Inspector with a bearer token, as a second client.
+- **CI:** green, including the docker job's import of the new modules.
