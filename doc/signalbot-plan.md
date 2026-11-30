@@ -1,3 +1,26 @@
+# Status
+- robdevops/signalbot#43 (RFC 9557 zones in `/schedule`, help examples) is merged to `main` as 4179034.
+
+# Buttons: why a Signalbot change, and other MCP clients
+- **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
+  `internal/features/mcp/rerun.go`):
+  - the choices are fixed in config (`values`), and the whole typed text must be one of them;
+  - only one argument varies.
+- **What that covers in finbot:** period buttons on commands with no other argument. It doesn't cover periods
+  that keep a ticker, pickers over changing lists, treemap groupings with a portfolio, compare ticks, or watchlist
+  Edit.
+- **Hence answer-declared buttons** (kept; the owner had no preference): a plain answer carries its own buttons in
+  the addon format, saved like rerun posts.
+- **Other MCP clients** (Claude Desktop and Code, MCP Inspector, ChatGPT) ignore the unknown `_meta`, so they show
+  the text and chart only:
+  - finbot reads `clientInfo.name` at `initialize`, and adds a typed hint line wherever buttons won't show: Signal,
+    and every client that isn't Signalbot;
+  - the `press` tool carries MCP Apps' `_meta.ui.visibility: ["app"]` (Signalbot reads it too), so clients that
+    support MCP Apps hide it from their model. Its description says it is for button presses only;
+  - MCP Apps' own HTML UI is an optional extra for desktop clients, not a replacement (chat networks can't show it).
+
+---
+
 # finbot as a plain MCP server for Signalbot
 
 ## Context
@@ -86,7 +109,7 @@ Ground rules from the owner:
 ## Signalbot changes (to make after the branch merges; push access to robdevops/signalbot needed)
 | Change | Where | Size |
 |---|---|---|
-| **Done** (branch `claude/schedule-rfc9557`, 555fe14): RFC 9557 times (`2026-12-01T16:30[America/New_York]`), cities in brackets (`16:30 [New York]`), zone kept through DST, named in the list | `internal/features/schedule/when.go`, `parse.go`, `schedule.go` | M |
+| **Done** (robdevops/signalbot#43, merged as 4179034): RFC 9557 times (`2026-12-01T16:30[America/New_York]`), cities in brackets (`16:30 [New York]`), zone kept through DST, named in the list | `internal/features/schedule/when.go`, `parse.go`, `schedule.go` | M |
 | ISO 8601 duration repeats (`every PT20M`, `every 20 minutes`), weekday sets, half-year | same | M |
 | `/schedule on|off N` | `schedule.go` | S |
 | `Message.Scheduled`, sent as `_meta` scheduled on plain calls; a scheduled empty result posts nothing, and a failure DMs the owner | `schedule.go`, `bot/host.go`, `mcp/plain.go` | S |
