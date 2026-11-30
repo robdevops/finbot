@@ -97,6 +97,8 @@ A job is a report and what it takes, then when it runs:
 The reports are `trades`, `movers midsession|interday|premarket|close|PERIOD`, `earnings`,
 `performance [PERIOD]`, `rating`, `milestone`, `shorts`, `podcasts FEED_URL` and `reminder "TEXT"` (`message` works too). A job a chat added
 as `price` before the movers report took its name runs as `movers`; `price` in a job added now is the line chart.
+`/jobs` names a podcasts job by its feed's title (`podcasts Money Cafe`), read when the job is added and again on each
+run; a feed that could not be read yet shows the start of a hash of its URL instead.
 
 A job can also run a command of `/help`, with what it takes, and posts what the command posts when typed in the chat:
 `pe [SYMBOL|top|bottom|negative]`, `peg`, `marketcap`, `beta`, `buysell` (the buys and the sells in one message),
