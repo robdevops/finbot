@@ -3,8 +3,8 @@
 ## Context
 finbot serves Telegram, Slack and Discord itself. It is to become a **plain MCP server** (not an addon), like
 ecobot. Its main client is Signalbot (robdevops/signalbot), but it should work with any MCP client. Signalbot's
-branch `claude/busy-maxwell-jo5ojy` (b6091c1) serves Signal, Telegram, Slack and Discord from one process. **Work
-starts once that branch is merged to `main`;** this plan is written against it.
+branch `claude/busy-maxwell-jo5ojy` (b6091c1), now merged to `main` (#42, 2a94303), serves Signal, Telegram, Slack
+and Discord from one process; this plan is written against it.
 
 MCP becomes finbot's only path. finbot's own networks stay until the owner is happy, then are retired network by
 network, and Signalbot takes over their bot tokens.
@@ -86,7 +86,7 @@ Ground rules from the owner:
 ## Signalbot changes (to make after the branch merges; push access to robdevops/signalbot needed)
 | Change | Where | Size |
 |---|---|---|
-| RFC 9557 times (`2026-12-01T16:30[America/New_York]`), place names (`16:30 New York`), zone kept through DST, shown in list | `internal/features/schedule/when.go`, `parse.go`, `schedule.go` | M |
+| **Done** (branch `claude/schedule-rfc9557`, 555fe14): RFC 9557 times (`2026-12-01T16:30[America/New_York]`), cities in brackets (`16:30 [New York]`), zone kept through DST, named in the list | `internal/features/schedule/when.go`, `parse.go`, `schedule.go` | M |
 | ISO 8601 duration repeats (`every PT20M`, `every 20 minutes`), weekday sets, half-year | same | M |
 | `/schedule on|off N` | `schedule.go` | S |
 | `Message.Scheduled`, sent as `_meta` scheduled on plain calls; a scheduled empty result posts nothing, and a failure DMs the owner | `schedule.go`, `bot/host.go`, `mcp/plain.go` | S |
