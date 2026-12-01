@@ -13,7 +13,7 @@
   buttons (rows of `{label, data, highlight}`) and an `onPress` tool hidden from the model; a press calls it with
   `{"press": data}`, honours the command's `allowed`, and redraws the post in place; posts are kept in
   `mcp-posts.json`; data starting `rerun` or `feed=` is reserved.
-- robdevops/signalbot#48 (`/rss add|list|del`, feeds checked every `RSS_INTERVAL`) is open.
+- robdevops/signalbot#48 (`/rss add|list|del`, feeds checked every `RSS_INTERVAL`) is merged as 4694d62.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
@@ -142,7 +142,7 @@ Ground rules from the owner:
 | Server key `silent` | `mcp.go`, `plain.go` | S |
 | Per-command `allowed` policy (`/watchlist` admins and mods) | `mcp.go`, `plain.go`, `kit/allow` | S |
 | `help` and `aliases` keys on `chat_commands`: `/<command> help` answers the help text plus aliases, and the first line is the menu description; command-only servers listed in the `/help` intro | `mcp.go`, `plain.go`, `bot/answer.go` | S |
-| RSS notifier: `/rss add|list|del`; new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat, polled every `RSS_INTERVAL` (default 15m) | a new `internal/features/rss` | M |
+| **Done** (robdevops/signalbot#48, merged as 4694d62): RSS notifier: `/rss add|list|del`; new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat, polled every `RSS_INTERVAL` (default 15m) | a new `internal/features/rss` | M |
 | `/schedule list` grouped under headings (by command, reminders last, the user's RSS feeds as a group) | `schedule.go` | S |
 | `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
 | Signal: drop link URLs from a message with many links, keep them in short ones | `internal/signal/markdown.go`, `send.go` | S |
