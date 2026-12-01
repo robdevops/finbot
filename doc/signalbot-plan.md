@@ -14,8 +14,8 @@
   `{"press": data}`, honours the command's `allowed`, and redraws the post in place; posts are kept in
   `mcp-posts.json`; data starting `rerun` or `feed=` is reserved.
 - robdevops/signalbot#48 (`/rss add|list|del`, feeds checked every `RSS_INTERVAL`) is merged as 4694d62.
-- robdevops/signalbot#49 (`/schedule list` grouped under a heading per command, reminders last) is open.
-- robdevops/signalbot#50 is open: feed alerts start off in DMs (`"dms": "on"` for the old way), `{years since YYYY-MM-DD}` in `/schedule` texts, and a server's `link_texts: true`, which on Signal shows only the link texts of an answer with more than 3 links; finbot's Signalbot entry sets it.
+- robdevops/signalbot#49 (`/schedule list` grouped under a heading per command, reminders last) is merged as 4ebd12d.
+- robdevops/signalbot#50 is merged as b727b15: feed alerts start off in DMs (`"dms": "on"` for the old way), `{years since YYYY-MM-DD}` in `/schedule` texts, and a server's `link_texts: true`, which on Signal shows only the link texts of an answer with more than 3 links; finbot's Signalbot entry sets it.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
@@ -113,7 +113,7 @@ Ground rules from the owner:
       `1m`): no per-feed timing and no quiet hours, an item posting when it is found, silent where the network
       allows; each fetch a conditional GET (ETag, Last-Modified), a feed that fails or answers 429 backed off;
     - `/schedule list` is split into groups under headings, as finbot's `/jobs` is: one per command it runs,
-      reminders (plain texts) last, and the RSS feeds the user added as one more group;
+      reminders (plain texts) last (the RSS feeds as a group there: cancelled);
   - the `/AAPL` shortcut, through a Signalbot catch-all.
 - **Migration:**
   - all chats' watchlists are merged into the owner list;
@@ -140,14 +140,14 @@ Ground rules from the owner:
 | `Message.Scheduled`, sent as `_meta` scheduled on plain calls; a scheduled empty result posts nothing, and a failure DMs the owner | `schedule.go`, `bot/host.go`, `mcp/plain.go` | S |
 | Scheduled calls queue for a slot instead of answering busy | `mcp/direct.go`, `plain.go` | S |
 | **Done** (robdevops/signalbot#46, merged as 191f048): addon buttons for plain servers: the same `…/buttons` + `…/onPress` result `_meta`, plus `highlight` on `ext.Button`. A press calls onPress with `{"press": data}`, and its result replaces the post in place (as rerun); the post is saved in `mcp-posts.json` | `mcp/buttons.go`, `rerun.go`, `plain.go`, `addon/types.go`, `schema.json` | M |
-| Feed option: DMs start off | `mcp/feeds.go` | S |
+| **Done** (#50, b727b15): feed option: DMs start off (`"dms": "on"` for the old way) | `mcp/feeds.go` | S |
 | Server key `silent` | `mcp.go`, `plain.go` | S |
 | Per-command `allowed` policy (`/watchlist` admins and mods) | `mcp.go`, `plain.go`, `kit/allow` | S |
 | `help` and `aliases` keys on `chat_commands`: `/<command> help` answers the help text plus aliases, and the first line is the menu description; command-only servers listed in the `/help` intro | `mcp.go`, `plain.go`, `bot/answer.go` | S |
 | **Done** (robdevops/signalbot#48, merged as 4694d62): RSS notifier: `/rss add|list|del`; new items of any RSS or Atom feed URL a chat follows (podcasts included), posted once each, per chat, polled every `RSS_INTERVAL` (default 15m) | a new `internal/features/rss` | M |
-| `/schedule list` grouped under headings (by command, reminders last, the user's RSS feeds as a group) | `schedule.go` | S |
-| `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
-| Signal: drop link URLs from a message with many links, keep them in short ones | `internal/signal/markdown.go`, `send.go` | S |
+| **Done** (#49, 4ebd12d): `/schedule list` grouped under headings (by command, reminders last; RSS feeds as a group cancelled) | `schedule.go` | S |
+| **Done** (#50, b727b15): `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
+| **Done** (#50, b727b15): Signal: drop link URLs from a message with more than 3 links, for a server with `link_texts: true` | `internal/signal/markdown.go`, `send.go` | S |
 | Pin for scheduled plain answers (result `_meta`) | `plain.go`, network senders | M |
 | Catch-all `fallback` tool for unknown `/words` | `mcp.go`, `feature/command.go` | S |
 | `oneMessage` checks the network's text limit (a bug for every plain server) | `rerun.go` | S |
