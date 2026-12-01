@@ -16,6 +16,10 @@
 - robdevops/signalbot#48 (`/rss add|list|del`, feeds checked every `RSS_INTERVAL`) is merged as 4694d62.
 - robdevops/signalbot#49 (`/schedule list` grouped under a heading per command, reminders last) is merged as 4ebd12d.
 - robdevops/signalbot#50 is merged as b727b15: feed alerts start off in DMs (`"dms": "on"` for the old way), `{years since YYYY-MM-DD}` in `/schedule` texts, and a server's `link_texts: true`, which on Signal shows only the link texts of an answer with more than 3 links; finbot's Signalbot entry sets it.
+- robdevops/signalbot#51 is merged as 46b802b: `/schedule … pin`, which pins what a run posts (Telegram, Discord, Slack;
+  not Signal) and keeps a schedule's last two pinned, unpinning older ones; and a catch-all for unknown `/words`, a
+  plain server's direct chat command with `"fallback": true`, so `/AAPL 1y` runs as `/profile aapl 1y` (its call's
+  `_meta` says so, and an empty answer leaves the word unknown). finbot's entry sets `fallback` on its profile command.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
@@ -148,8 +152,8 @@ Ground rules from the owner:
 | **Done** (#49, 4ebd12d): `/schedule list` grouped under headings (by command, reminders last; RSS feeds as a group cancelled) | `schedule.go` | S |
 | **Done** (#50, b727b15): `/schedule` text placeholder `{years since YYYY-MM-DD}` (an ordinal) | `schedule.go` | S |
 | **Done** (#50, b727b15): Signal: drop link URLs from a message with more than 3 links, for a server with `link_texts: true` | `internal/signal/markdown.go`, `send.go` | S |
-| Pin for scheduled plain answers (result `_meta`) | `plain.go`, network senders | M |
-| Catch-all `fallback` tool for unknown `/words` | `mcp.go`, `feature/command.go` | S |
+| **Done** (#51, 46b802b), as a `/schedule` option instead: `pin`, keeping a schedule's last two posts pinned | `plain.go`, network senders | M |
+| **Done** (#51, 46b802b): catch-all `fallback` chat command for unknown `/words` | `mcp.go`, `feature/command.go` | S |
 | `oneMessage` checks the network's text limit (a bug for every plain server) | `rerun.go` | S |
 
 ## finbot changes
