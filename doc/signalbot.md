@@ -23,6 +23,10 @@ Streamable HTTP at `http://MCP_BIND/mcp`:
 - **One watchlist:** every MCP client shares one watchlist (the chat key `mcp:owner`), which `/watchlist add|del`
   changes and every report covers with the holdings. finbot's own chats keep their own lists.
 
+A report that remembers what it has told a chat (trades, rating changes, record highs) remembers it once for every
+MCP client, as they share one chat: scheduled in two groups, a new trade is posted only in the first whose schedule
+runs. Schedule each in one chat; they move to finbot's event feed, which Signalbot posts to every subscribed chat.
+
 Not yet on the MCP path: buttons (periods, pickers, compare ticks, the watchlist's Edit), the event feed (trades,
 ratings, milestones and movers posted as they happen) and the Docker image's SDK; see `doc/signalbot-plan.md`.
 

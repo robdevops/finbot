@@ -44,6 +44,8 @@ MODEL_TOOL = 'followed_stocks' # the model's one tool, read only (the command /w
 LEFT_OUT = ('jobs',) # slash commands with no tool: Signalbot's /schedule runs reports on the MCP path
 TOKEN_FILE = 'finbot_mcp_token' # in DATA_DIR: the token made when AUTH_TOKENS is unset
 MOST_IMAGES = 4 # charts in one answer, as Signalbot posts them
+MOST_TEXT = 4000 # characters of one answer's text, as Signalbot posts them
+CUT = '\n…' # what ends a text cut to MOST_TEXT
 INSTRUCTIONS = ("finbot: stock market reports. The followed_stocks tool gives the stocks it follows (the watchlist "
 	"and the Sharesight holdings); its other tools are chat commands, for the bot that calls them.")
 
@@ -107,12 +109,15 @@ def followed():
 
 
 def content(posts):
-	"""The posts as an answer's content: their texts joined (a chart's caption among them), then each chart's PNG, at
-	most MOST_IMAGES; [] for none."""
+	"""The posts as an answer's content: their texts joined (a chart's caption among them), cut to MOST_TEXT, then each
+	chart's PNG, at most MOST_IMAGES; [] for none."""
 	import mcp_types as types
 	texts = [post[1] if post[0] == 'text' else post[2] for post in posts]
 	images = [post[1] for post in posts if post[0] == 'chart'][:MOST_IMAGES]
-	out = [types.TextContent(text='\n\n'.join(filter(None, texts)))] if any(texts) else []
+	text = '\n\n'.join(filter(None, texts))
+	if len(text) > MOST_TEXT: # several posts, a long reply's parts and charts' captions, cut to one answer's
+		text = text[:MOST_TEXT - len(CUT)] + CUT
+	out = [types.TextContent(text=text)] if text else []
 	return out + [types.ImageContent(data=base64.b64encode(png).decode('ascii'), mime_type='image/png')
 		for png in images]
 
@@ -180,7 +185,8 @@ def host_settings(allowed):
 	from mcp.server.transport_security import TransportSecuritySettings
 	hosts, origins = [], []
 	for name in allowed:
-		bare = name.startswith('[') and name.endswith(']') or ':' not in name.rsplit(']', 1)[-1]
+		bare = (name.startswith('[') and name.endswith(']') or ':' not in name.rsplit(']', 1)[-1]
+			or name.count(':') > 1 and not name.startswith('[')) # an IPv6 address, unbracketed: no port
 		names = [name, f"{name}:*"] if bare else [name]
 		hosts += names
 		origins += [f"{scheme}://{host}" for scheme in ('http', 'https') for host in names]
@@ -211,6 +217,7 @@ def tokens():
 	return [token]
 
 
+BODY_READ = 1 << 16 # the most of a request's body read ahead, before its token is checked, to name its method
 WHY = {401: "no token, or one that isn't in AUTH_TOKENS", 421: "its Host isn't in MCP_ALLOWED_HOSTS",
 	404: "nothing at this path, or the session has ended"}
 
@@ -248,8 +255,8 @@ class RequestLog:
 				held.append(message)
 				if message['type'] != 'http.request':
 					break
-				body += message.get('body', b'')[:1 << 20]
-				if not message.get('more_body'):
+				body += message.get('body', b'')
+				if not message.get('more_body') or len(body) >= BODY_READ: # the rest is handed on as it comes
 					break
 
 		async def replay():
@@ -260,7 +267,7 @@ class RequestLog:
 			"""Log the answer as it starts, then send it on."""
 			if message['type'] == 'http.response.start':
 				status, took = message['status'], time.monotonic() - start
-				what = f"{scope.get('method')} {scope.get('path')} {_asked(body)}".strip()
+				what = log.cut(f"{scope.get('method')} {scope.get('path')} {_asked(body)}".strip())
 				client = (scope.get('client') or ('?',))[0]
 				if status < 400:
 					log.info(f"MCP {client}: {what} -> {status} in {took:.2f}s")
@@ -312,8 +319,11 @@ def serve():
 			proxy_headers=True))
 		shown = f"[{host}]" if ':' in host else host
 		log.info(f"MCP: http://{shown}:{port}{PATH}, answering Host {', '.join(hosts)}")
-		asyncio.run(web.serve())
-		log.error(f"MCP: the server stopped: is {host}:{port} free?")
+		try:
+			asyncio.run(web.serve())
+		except SystemExit: # uvicorn's way to say it couldn't start: the port taken, say
+			pass
+		log.error(f"MCP: the server stopped, or never started: is {host}:{port} free?")
 	except ImportError as e:
 		log.error("MCP: MCP_BIND is set but the MCP SDK isn't installed (pip install -r requirements-optional.txt):", e)
 	except Exception as e:

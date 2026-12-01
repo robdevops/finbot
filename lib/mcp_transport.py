@@ -13,6 +13,7 @@ class McpBot(transports.Transport):
 	name = 'mcp'
 	dialect = dialects.MARKDOWN
 	shows_typing = False
+	primes = False # no buttons to press for another period, grouping or portfolio
 
 	def __init__(self, where=OWNER, message=None, interaction='', pressed=False):
 		"""A call's chat: nothing posted yet."""

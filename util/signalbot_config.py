@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from lib import config # noqa: E402
 from lib import mcp_server # noqa: E402
 from lib import worker # noqa: E402
 
@@ -52,13 +53,15 @@ def entry(url, name, token_env):
 			command['aliases'] = aliases
 		if tool == FALLBACK:
 			command['fallback'] = True
-		if tool in ALLOWED:
-			command['allowed'] = ALLOWED[tool]
+		if tool in ALLOWED or set(mcp_server.names_of(tool)) & set(config.settings.admin_only):
+			command['allowed'] = ALLOWED.get(tool, 'admins, mods') # as finbot's admin_only setting has it
 		commands[shown] = command
 		for named in AS_NAMED.get(tool, ()):
 			if named in mcp_server.names_of(tool):
 				commands[named] = {'tool': tool, 'direct': True, 'arg': 'text', 'args': {'command': named},
-					'timeout': TIMEOUT, 'help': help_text(slash, named)}
+					'timeout': TIMEOUT, 'help': f"/{tool} {named}: run as /{named}\n" + help_text(slash, tool)}
+				if 'allowed' in command:
+					commands[named]['allowed'] = command['allowed']
 	return {name: {'url': url, 'name': name, 'headers': {'Authorization': f"Bearer ${{{token_env}}}"},
 		'silent': True, 'link_texts': True, 'allowed_tools': [mcp_server.MODEL_TOOL], 'chat_commands': commands}}
 

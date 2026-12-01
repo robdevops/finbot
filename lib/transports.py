@@ -46,6 +46,7 @@ class Transport:
 	CHUNK_GAP = 0.0 # seconds between the messages of a reply too long for one, where the network wants a gap
 	PRELOAD_CHAT = '' # the setting that names the network's preload chat, where it preloads (see preload)
 	scheduled = False # posting a job's report (on schedule, or Run now), not a reply to a command or a button
+	primes = True # a chart with buttons has its other views drawn ahead (worker.prime_periods); not where none show
 	preload_lock = None # paces the starts of the network's preloads: a network that preloads has its own lock
 	preload_slots = None # its preloads in flight at once: a BoundedSemaphore(PRELOAD_PARALLEL) where it preloads
 	preloaded_at = 0.0 # when the network's last preload began (time.monotonic)

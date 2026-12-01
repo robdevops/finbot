@@ -142,6 +142,32 @@ class Tools(McpCase):
 				return await client.call_tool(name, {'text': '', 'command': command})
 		return asyncio.run(go())
 
+	def test_a_fallback_for_a_stock_yahoo_doesnt_know(self):
+		"""The catch-all's word that names no stock (/thanks) answers nothing, though typed /stock says so."""
+		self.patch(yahoo, 'fetch_detail', lambda tickers, seconds=None: {})
+		self.assertEqual(self.call('stock', 'thanks', {mcp_server.FALLBACK: True}).content, [])
+		self.assertIn('I could not find', self.call('stock', 'thanks').content[0].text)
+
+	def test_no_priming_for_buttons_never_shown(self):
+		"""A chart over MCP draws no other periods ahead: no button there could show them."""
+		primed = []
+		self.patch(charts, 'prime_in_background', lambda *a: primed.append(a))
+		self.call('price', 'T1')
+		self.assertEqual(primed, [])
+
+	def test_help_without_jobs(self):
+		"""/help over MCP lists the slash commands but /jobs, and no other syntax."""
+		text = self.call('help').content[0].text
+		self.assertIn('/price', text)
+		self.assertNotIn('/jobs', text)
+		self.assertNotIn('Alternative syntax', text)
+
+	def test_a_long_answer_is_cut(self):
+		"""Texts joined past MOST_TEXT are cut to it, ending with CUT."""
+		content = mcp_server.content([('text', 'x' * 3000), ('text', 'y' * 3000)])
+		self.assertEqual(len(content[0].text), mcp_server.MOST_TEXT)
+		self.assertTrue(content[0].text.endswith(mcp_server.CUT))
+
 	def test_followed_stocks(self):
 		"""The model's tool: the MCP chat's watchlist and what reports cover, as JSON."""
 		watchlist.add(mcp_transport.McpBot().key, 'T3')
@@ -239,6 +265,13 @@ class Http(FinbotCase):
 		self.assertGreater(len(first[0]), 30)
 		self.assertEqual(stat.S_IMODE(os.stat(state.path(mcp_server.TOKEN_FILE)).st_mode), 0o600)
 
+	def test_ipv6_hosts(self):
+		"""An unbracketed IPv6 address is a host with any port, as a bracketed one is."""
+		settings = mcp_server.host_settings(['::1', '[fe80::1]', 'proxy:8443'])
+		self.assertIn('::1:*', settings.allowed_hosts)
+		self.assertIn('[fe80::1]:*', settings.allowed_hosts)
+		self.assertNotIn('proxy:8443:*', settings.allowed_hosts)
+
 	def test_hosts_and_bind(self):
 		"""The Host names answered, and MCP_BIND read."""
 		self.env(MCP_ALLOWED_HOSTS='finbot.example, ,proxy:8443', MCP_BIND='[::1]:8770')
@@ -271,6 +304,9 @@ class SignalbotEntry(FinbotCase):
 		self.assertTrue(commands['stock']['fallback'])
 		self.assertEqual(commands['stock']['aliases'], ['profile'])
 		self.assertEqual(commands['watchlist']['allowed'], 'admins, mods')
+		self.settings(admin_only=('ratio',))
+		again = signalbot_config.entry('http://h:1/mcp', 'finbot', 'TOKEN')['finbot']['chat_commands']
+		self.assertEqual((again['ratio']['allowed'], again['peg']['allowed']), ('admins, mods', 'admins, mods'))
 		self.assertEqual(server['headers'], {'Authorization': 'Bearer ${TOKEN}'})
 		self.assertEqual(server['allowed_tools'], [mcp_server.MODEL_TOOL])
 		for name, command in commands.items():
@@ -289,6 +325,18 @@ class WithoutTheSdk(FinbotCase):
 		with mock.patch('threading.Thread') as thread:
 			mcp_server.start()
 		thread.assert_not_called()
+
+	@unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
+	def test_serve_on_a_port_taken(self):
+		"""uvicorn's exit when it can't start is logged as an error, and serve() returns."""
+		import socket
+		with socket.socket() as taken:
+			taken.bind(('127.0.0.1', 0))
+			taken.listen()
+			self.env(MCP_BIND=f"127.0.0.1:{taken.getsockname()[1]}", AUTH_TOKENS='t')
+			with mock.patch.object(mcp_server.log, 'error') as error:
+				mcp_server.serve()
+		self.assertIn('is 127.0.0.1:', error.call_args[0][0])
 
 	def test_serve_without_the_sdk(self):
 		"""serve() with the SDK unimportable logs an error and returns."""
