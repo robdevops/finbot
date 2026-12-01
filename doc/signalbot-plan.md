@@ -14,6 +14,8 @@
   `{"press": data}`, honours the command's `allowed`, and redraws the post in place; posts are kept in
   `mcp-posts.json`; data starting `rerun` or `feed=` is reserved.
 - robdevops/signalbot#48 (`/rss add|list|del`, feeds checked every `RSS_INTERVAL`) is merged as 4694d62.
+- robdevops/signalbot#49 (`/schedule list` grouped under a heading per command, reminders last) is open.
+- robdevops/signalbot#50 is open: feed alerts start off in DMs (`"dms": "on"` for the old way), `{years since YYYY-MM-DD}` in `/schedule` texts, and a server's `link_texts: true`, which on Signal shows only the link texts of an answer with more than 3 links; finbot's Signalbot entry sets it.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
