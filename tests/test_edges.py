@@ -624,7 +624,8 @@ class CacheFlush(FinbotCase):
 		self.assertEqual(started, [(bot.jobs.warm_now, ('the scheduler',))])
 
 
-OPTIONAL = ('waitress', 'websocket', 'nacl') # each imported only by the modes that need it
+# each imported only by the modes that need it (mcp and uvicorn: the MCP server's, MCP_BIND)
+OPTIONAL = ('waitress', 'websocket', 'nacl', 'mcp', 'mcp_types', 'uvicorn')
 
 
 class OptionalLibraries(unittest.TestCase):

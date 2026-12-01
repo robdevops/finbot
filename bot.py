@@ -16,6 +16,7 @@ from lib import discord_websocket
 from lib import inbound
 from lib import worker
 from lib import jobs
+from lib import mcp_server
 from lib import net
 from lib import slack_webhook
 from lib import slack_websocket
@@ -321,6 +322,7 @@ if __name__ == '__main__':
 	threading.Thread(target=jobs.current.run_forever, daemon=True).start() # the scheduled reports, formerly cron jobs
 	for listener in listeners(): # the networks without a webhook: finbot fetches their updates
 		threading.Thread(target=listener.run, args=(take,), daemon=True).start()
+	mcp_server.start() # where MCP_BIND is set: the MCP server, for Signalbot or any MCP client
 	# Startup is done. systemctl reload finbot: pick up an edited settings.conf
 	signal.signal(signal.SIGHUP, in_thread(reload_all))
 	signal.signal(signal.SIGUSR1, in_thread(flush_cache)) # systemctl kill -s USR1 finbot: delete the cache

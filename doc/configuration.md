@@ -36,6 +36,9 @@ of the chat network keys it needs.
 | `DISCORD_BOT_TOKEN` | | Discord bot token: replies, and commands over the gateway API unless `DISCORD_OUTGOING_WEBHOOK` is set |
 | `DISCORD_OUTGOING_WEBHOOK` | | The Interactions Endpoint URL Discord posts slash commands and button presses to (push mode); empty, the gateway API (pull mode) |
 | `DISCORD_PUBLIC_KEY` | | The app's public key, which checks the signature of each interaction (push mode) |
+| `MCP_BIND` | | `host:port` of finbot's MCP server, for Signalbot or any MCP client ([signalbot.md](signalbot.md)), such as `127.0.0.1:8770`; empty, no MCP server |
+| `AUTH_TOKENS` | | The MCP clients' bearer tokens, comma-separated, one per client; empty, finbot makes one and keeps it in `DATA_DIR/finbot_mcp_token` (its path is logged at start, never the token) |
+| `MCP_ALLOWED_HOSTS` | | Host names the MCP server answers besides `127.0.0.1`, `localhost` and the machine's own name, comma-separated: a reverse proxy's, say |
 
 Retired keys do nothing, and only get a note at start (and from check_config) saying to delete the line: `telegramChatID`, `slackChannelID` and `discordChannelID` (there are no home chats: each chat has its own jobs, and an error that belongs to no chat goes to the log), and `slack_webhook` and `discord_webhook`.
 

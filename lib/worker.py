@@ -312,16 +312,20 @@ def answered(request, command, args):
 	"""Answer a command (a message's, or a job's: CommandJob) as its handler does what it was given (args): arguments
 	it cannot take (Usage, or more or fewer words than it takes: Command.fits) get its usage; an Answer (a portfolio
 	that is none, a ticker with no prices) is the reply, but nothing to show (answer.Nothing) only for a command or a
-	button: never in a job's run, on schedule or Run now. Any other failure raises."""
+	button: never in a job's run, on schedule or Run now. Any other failure raises. Returns how it went: 'usage',
+	'answer' (an Answer, or Nothing, posted or not), or '' for the handler's own reply."""
 	try:
 		if not command.fits(args):
 			raise Usage
 		command.handler(request, args)
 	except Usage:
 		request.reply([f"Usage: {slashed(line)}" for line in command.usage])
+		return 'usage'
 	except answer.Answer as e:
 		if not isinstance(e, answer.Nothing) or delivery.interactive(request.dest):
 			request.reply(e.lines)
+		return 'answer'
+	return ''
 
 @dataclasses.dataclass
 class Args:

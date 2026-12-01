@@ -19,8 +19,14 @@ a network's update reader in its `*_common.py` and a markup dialect in `lib/dial
   starts some work once the server has sent it.
 
 ## Markup and delivery
-- `Dialect` (a `str` of the network's name) with `Telegram`, `Slack` and `Discord`: its markup, link syntax and limits.
+- `Dialect` (a `str` of the network's name) with `Telegram`, `Slack`, `Discord` and `Markdown` (the MCP path's, named
+  `mcp`): its markup, link syntax and limits.
 - `delivery.Report` (lines, a chart spec, buttons) and `delivery.Preloader` (charts drawn ahead of presses).
+
+## MCP (Signalbot, or any MCP client)
+- `mcp_transport.McpBot`: a `Transport` that posts nothing but keeps what a command would post, for an MCP tool's answer.
+- `mcp_server.TokenCheck` (a bearer token is one of `AUTH_TOKENS`) and `mcp_server.RequestLog` (one log line per HTTP
+  request, a refusal with why).
 
 ## Commands and buttons
 - `worker.Command` (a row of the command table), `CommandJob` (a command run as a job), `Args` (what a command was

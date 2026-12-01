@@ -5,6 +5,7 @@ import dataclasses
 import traceback
 
 from lib import log
+from lib import mcp_transport
 from lib import config
 from lib import discord_common
 from lib import inbound
@@ -24,7 +25,8 @@ class Report:
 	buttons: list = None
 
 
-REPLIES = {bot.name: bot for bot in (telegram_common.TelegramBot, slack_common.SlackBot, discord_common.DiscordBot)}
+REPLIES = {bot.name: bot for bot in (telegram_common.TelegramBot, slack_common.SlackBot, discord_common.DiscordBot,
+	mcp_transport.McpBot)}
 
 
 def reply_to(service, chat, message=None, interaction='', pressed=False):

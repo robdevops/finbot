@@ -61,6 +61,7 @@ jobs, which `/jobs` switches on and off, adds to and runs ([Scheduling](doc/sche
 * [Caching](doc/caching.md)
 * Installing: [Docker](doc/docker.md) · [Python, or a Debian host with systemd](doc/install.md)
 * Networks: [Telegram](doc/telegram.md) · [Slack](doc/slack.md) · [Discord](doc/discord.md)
+* [Signalbot, or any MCP client](doc/signalbot.md): finbot as an MCP server
 
 ## Issues
 * [Bug reports](https://github.com/robdevops/finbot/issues) welcomed

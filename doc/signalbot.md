@@ -1,0 +1,70 @@
+# Signalbot, or any MCP client
+
+finbot can run as an MCP server: [Signalbot](https://github.com/robdevops/signalbot) then answers finbot's commands on
+Signal, Telegram, Discord and Slack, and any other MCP client (Claude Desktop or Code, MCP Inspector) can call them too.
+finbot's own Telegram, Slack and Discord bots keep working beside it.
+
+## What it serves
+
+Streamable HTTP at `http://MCP_BIND/mcp`:
+
+- **A tool per command:** `price`, `movers`, `performance`, `holdings`, `treemap`, `watchlist`, `stock` and the rest
+  (every slash command but `/jobs`, whose reports Signalbot's `/schedule` runs). Each takes `{"text": "<the words after
+  the command>"}`, and optionally `{"command": "<one of its other names>"}` where the name says what it does
+  (`premarket` for `movers`). The answer is what the command would post in a chat: its text in Markdown (Signalbot
+  renders it as each network does), then each chart as a PNG (at most 4). Arguments it can't take answer its usage;
+  a failure answers its one line, as an error. These tools are for the bot that calls them, not its model.
+- **`followed_stocks`**, the model's one tool: the watchlist and what reports cover (it and the Sharesight holdings), as
+  JSON, read only.
+- **Scheduled runs:** a call that Signalbot's `/schedule` makes (its `_meta` says so) of a report with nothing to show
+  (no trades, nothing moved) answers nothing at all, so nothing is posted; typed, the command says there's nothing.
+- **Signalbot's catch-all:** `/AAPL` reaches the `stock` tool as `/stock aapl`. Only a stock finbot can show is
+  answered; any other word answers nothing, so Signalbot gives it to its model as an unknown command.
+- **One watchlist:** every MCP client shares one watchlist (the chat key `mcp:owner`), which `/watchlist add|del`
+  changes and every report covers with the holdings. finbot's own chats keep their own lists.
+
+Not yet on the MCP path: buttons (periods, pickers, compare ticks, the watchlist's Edit), the event feed (trades,
+ratings, milestones and movers posted as they happen) and the Docker image's SDK; see `doc/signalbot-plan.md`.
+
+## Setting it up
+
+1. Install the SDK where finbot runs, beside its Debian packages (it isn't packaged by Debian):
+
+   ```
+   python3 -m venv --system-site-packages /opt/finbot/venv
+   /opt/finbot/venv/bin/pip install mcp==2.3.0 uvicorn==0.54.0
+   ```
+
+   and run `bot.py` with that venv's `python3`. Without the SDK, finbot logs why and carries on without the MCP server.
+2. In `finbot.env`, set `MCP_BIND` (such as `127.0.0.1:8770`) and restart finbot. With `AUTH_TOKENS` unset, finbot makes
+   a token at its first start and keeps it in `DATA_DIR/finbot_mcp_token` (the log names the file, never the token);
+   or set `AUTH_TOKENS` to one token per client, comma-separated. Every request must carry one as
+   `Authorization: Bearer <token>`.
+3. The server answers only the Host names `127.0.0.1`, `localhost` and the machine's own; behind a reverse proxy (for
+   TLS, to reach it from another machine), add the proxy's name with `MCP_ALLOWED_HOSTS`. Keep `MCP_BIND` on
+   `127.0.0.1` unless something else guards the port.
+4. Print Signalbot's entry for finbot and merge it into Signalbot's MCP servers file (`MCP_CONFIG`,
+   `/etc/signalbot-mcp.json`), under `"mcpServers"`:
+
+   ```
+   util/signalbot_config.py --url http://127.0.0.1:8770/mcp
+   ```
+
+   Its token is `${FINBOT_MCP_TOKEN}`: set that in Signalbot's environment to finbot's token, so the token is never in
+   the file. Restart Signalbot.
+
+The entry makes each finbot command a Signalbot direct command (no model call): `/help` is `/finhelp`, as Signalbot has
+its own `/help`; `/premarket`, `/postmarket`, `/session`, `/dividends`, `/pe`, `/peg`, `/buy` and `/sell` run their
+command as that name; `/compare`, `/history` and `/chart` are other names of `/price`, `/profile` of `/stock`;
+`/stock` is the catch-all for `/AAPL`; `/watchlist` is for a group's admins and mods (Signalbot's `allowed`); answers
+are silent where the network can be, and on Signal a list of links shows their texts alone. Signalbot's model is
+offered `followed_stocks` alone. `/<command> help` shows a command's usage.
+
+Reports on a schedule are Signalbot's `/schedule`: for example
+`/schedule "/movers close" 2030-01-05 16:30 [New York] every weekday`, or `/schedule "/earnings" 2030-02-01 09:00
+every month pin` for a pinned monthly earnings report.
+
+## The log
+
+One line per HTTP request (`MCP 127.0.0.1: POST /mcp tools/call price -> 200 in 0.31s`), and a refusal with why (no
+token or a wrong one, a Host not allowed); never a token, nor the words a tool was given.

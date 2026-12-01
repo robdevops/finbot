@@ -96,10 +96,26 @@ class Discord(Dialect):
 		return html.unescape(str(text))
 
 
-TELEGRAM, SLACK, DISCORD = Telegram('telegram'), Slack('slack'), Discord('discord')
-_BY_NAME = {dialect: dialect for dialect in (TELEGRAM, SLACK, DISCORD)}
+class Markdown(Dialect):
+	"""Plain Markdown, as an MCP client gets it (lib/mcp_server.py): Signalbot renders it as each of its networks
+	does (Signal's text styles, Telegram's entities), and any other client as Markdown."""
+	__slots__ = ()
+	styles = {'bold': ('**', '**'), 'italic': ('_', '_'), 'strike': ('~~', '~~')}
+	text_limit = caption_limit = 4000 # an MCP answer's text, as Signalbot posts one
+
+	def _link(self, url, text):
+		"""[text](url): brackets in the text and parentheses in the url would end it early."""
+		return '[' + text.replace('[', '(').replace(']', ')') + '](' + url.replace('(', '%28').replace(')', '%29') + ')'
+
+	def escape(self, text):
+		"""The plain text: Markdown shows entities as written."""
+		return html.unescape(str(text))
+
+
+TELEGRAM, SLACK, DISCORD, MARKDOWN = Telegram('telegram'), Slack('slack'), Discord('discord'), Markdown('mcp')
+_BY_NAME = {dialect: dialect for dialect in (TELEGRAM, SLACK, DISCORD, MARKDOWN)}
 
 
 def of(network):
-	"""The dialect of a network by name ('telegram', 'slack' or 'discord'); a dialect is its own."""
+	"""The dialect of a network by name ('telegram', 'slack', 'discord' or 'mcp'); a dialect is its own."""
 	return _BY_NAME[network]

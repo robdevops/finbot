@@ -284,6 +284,9 @@ class Env:
 	DISCORD_BOT_TOKEN: str = ''
 	DISCORD_OUTGOING_WEBHOOK: str = '' # the interactions endpoint URL (http mode); unset, finbot keeps to the gateway
 	DISCORD_PUBLIC_KEY: str = '' # the app's key, which checks the signature of each interaction posted to the endpoint
+	MCP_BIND: str = '' # host:port of the MCP server (doc/signalbot.md), such as 127.0.0.1:8770; '' for none
+	AUTH_TOKENS: str = '' # the MCP clients' bearer tokens, comma-separated; '' for one kept in DATA_DIR
+	MCP_ALLOWED_HOSTS: str = '' # Host names the MCP server answers besides 127.0.0.1, localhost and its own
 	data_dir: str = str(REPO_DIR / 'var') # DATA_DIR, else systemd's STATE_DIRECTORY: each chat's jobs, the watchlist,
 	# seen trades, ratings, settings.conf; a relative one is in the checkout, wherever finbot starts
 	cache_dir: str = str(REPO_DIR / 'var' / 'cache') # data_dir/cache

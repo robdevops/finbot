@@ -93,6 +93,14 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   buttons)`); each command gets the typing notice while it works. `process_request(message)` answers a message
   (`delivery.answering` is where), and `process_callback(press)` a press, by its handler (`pressing()`: `menu_press`,
   `pick_press`, `watchlist_press`, `chart_press`), its Answer a plain reply and any other failure reported once.
+- `lib/mcp_server.py`: finbot as an MCP server (doc/signalbot.md), for Signalbot or any MCP client, where `MCP_BIND`
+  is set (`start`, from bot.py: `serve` in a daemon thread, its own event loop, uvicorn): a tool per slash command
+  but /jobs, `{"text", "command"}`, run by `run` as a chat message would be through an `McpBot`
+  (`lib/mcp_transport.py`, the chat `mcp:owner`, one watchlist for every client; the `Markdown` dialect, named `mcp`),
+  its posts the answer (`content`: the texts, then the charts' PNGs); the model's `followed_stocks`; `_meta`'s
+  scheduled (nothing to show answers nothing) and fallback (Signalbot's /AAPL: only a report is answered); the bearer
+  token (`AUTH_TOKENS`, or `TOKEN_FILE` in DATA_DIR) and the Host (`MCP_ALLOWED_HOSTS`). The SDK and uvicorn are
+  imported inside its functions only. `util/signalbot_config.py` prints Signalbot's entry for it.
 - `lib/reports/`: what finbot says. Scheduled (each has `run(chat, **kwargs)`, which posts to the chat, a command's or
   a job's (a system job's takes none); one whose job takes arguments has `job(argv)`, their parser, and `ARGUMENTS`,
   what `.jobs add` lists, and one without takes none (`jobs.job_args`, `jobs.takes`; `reports.optional_days` for a
@@ -216,7 +224,7 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   to each network `test_sending`; Telegram's webhook and command menu `test_telegram_api`; job actions and arguments,
   the default jobs, the messages and DMs' jobs `test_schedule`; the scheduler, and `.jobs` and its menu in a chat
   `test_scheduler`; config `test_config`; charts `test_charts` (refresh goldens with `UPDATE_GOLDEN=1`); markets,
-  formats, links, buttons, schedules (`lib/when.py`), cache and state files `test_util`; data dir `test_datadir`; log levels, request lines and whole lines `test_edges`; chunking, git_version, and the docstring, stdout, line-width and no-pandas
+  formats, links, buttons, schedules (`lib/when.py`), cache and state files `test_util`; data dir `test_datadir`; the MCP server and Signalbot's entry `test_mcp`; log levels, request lines and whole lines `test_edges`; chunking, git_version, and the docstring, stdout, line-width and no-pandas
   checks `test_finbot`.
 
 ## Conventions

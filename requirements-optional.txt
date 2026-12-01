@@ -3,3 +3,5 @@
 waitress>=3.0.2 # any network in http mode (python3-waitress)
 websocket-client>=1.8.0 # Slack and Discord in pull mode: Socket Mode, the gateway (python3-websocket)
 PyNaCl>=1.5.0 # Discord in http mode, the interactions' signatures (python3-nacl)
+mcp==2.3.0 # the MCP server (MCP_BIND): pinned as ecobot's, the same SDK Signalbot's other servers use; not in Debian: pip
+uvicorn==0.54.0 # the MCP server's HTTP (python3-uvicorn is older: pip, with mcp)

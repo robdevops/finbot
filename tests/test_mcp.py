@@ -1,0 +1,302 @@
+"""finbot's MCP server (lib/mcp_server.py), driven through the SDK's own client in memory, on the offline fixtures; its
+HTTP app's checks (the token, the Host) through httpx's ASGI transport."""
+import asyncio
+import base64
+import dataclasses
+import json
+import os
+import stat
+import sys
+import unittest
+from unittest import mock
+
+from tests.common import *
+from lib import mcp_server, mcp_transport, state, worker
+
+try:
+	import mcp # noqa: F401
+	SDK = True
+except ImportError:
+	SDK = False
+
+
+class McpCase(FinbotCase):
+	"""A FinbotCase whose posts reach the MCP chat as they would (the recorders taken off)."""
+
+	def setUp(self):
+		"""The offline fixtures, and the real sending put back for McpBot to keep its posts."""
+		super().setUp()
+		for target, name, real in REAL_SENDING:
+			self.patch(target, name, real)
+
+	def call(self, name, text='', meta=None):
+		"""Call a tool through the SDK's client, in memory: the result."""
+		from mcp import Client
+
+		async def go():
+			"""Connect and call."""
+			async with Client(mcp_server.server()) as client:
+				return await client.call_tool(name, {'text': text} if name != mcp_server.MODEL_TOOL else {}, meta=meta)
+		return asyncio.run(go())
+
+
+@unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
+class Tools(McpCase):
+	"""What the server offers, and how a command's tool answers."""
+
+	def test_a_tool_per_slash_command_but_jobs(self):
+		"""Every slash command is a tool but /jobs, hidden from the model; followed_stocks is the model's, read only."""
+		from mcp import Client
+
+		async def go():
+			"""List the tools."""
+			async with Client(mcp_server.server()) as client:
+				return (await client.list_tools()).tools
+		listed = {tool.name: tool for tool in asyncio.run(go())}
+		slashes = {slash.name for slash in worker.slash_commands()}
+		self.assertEqual(set(listed), slashes - {'jobs'} | {mcp_server.MODEL_TOOL})
+		price = listed['price']
+		self.assertEqual(price.meta[mcp_server.VISIBILITY], ['bot'])
+		self.assertIn('text', price.input_schema['properties'])
+		self.assertTrue(listed[mcp_server.MODEL_TOOL].annotations.read_only_hint)
+		self.assertIsNone(listed[mcp_server.MODEL_TOOL].meta)
+
+	def test_a_chart_is_its_text_then_its_png(self):
+		"""/price T1 answers with its caption in Markdown, then the chart as a PNG."""
+		result = self.call('price', 'T1')
+		self.assertFalse(result.is_error)
+		text, image = result.content
+		self.assertIn('[T1](https://www.google.com/finance/quote/T1:NASDAQ', text.text)
+		self.assertEqual(image.mime_type, 'image/png')
+		self.assertEqual(base64.b64decode(image.data)[:8], b'\x89PNG\r\n\x1a\n')
+
+	def test_text_and_usage(self):
+		"""A command's text answer is its Markdown; arguments it can't take get its usage, which is no error."""
+		result = self.call('stock', 'T1')
+		self.assertTrue(result.content[0].text.startswith('**Co T1**'))
+		result = self.call('price', 'a b c d e f g h i j')
+		self.assertEqual(result.content[0].text, 'Usage: /price [SYMBOL ... up to 8] [period]')
+		self.assertFalse(result.is_error)
+
+	def failing(self, error):
+		"""Make /stock's handler raise error."""
+		def handler(request, args):
+			"""Raise it."""
+			raise error
+		read = worker.read
+
+		def failing_read(text, bot_name):
+			"""The command read, with the failing handler."""
+			command, args = read(text, bot_name)
+			return dataclasses.replace(command, handler=handler), args
+		self.patch(worker, 'read', failing_read)
+
+	def test_a_failure_is_an_error(self):
+		"""A command that fails answers its one line, with isError."""
+		self.patch(delivery, 'report_error', REAL_REPORT_ERROR)
+		self.failing(RuntimeError('boom'))
+		result = self.call('stock', 'T1')
+		self.assertTrue(result.is_error)
+		self.assertEqual(len(result.content), 1)
+
+	def test_scheduled_nothing_is_nothing(self):
+		"""A schedule's call of a report with nothing to show answers nothing at all; typed, it says so."""
+		self.patch(watchlist, 'with_holdings', lambda chat: [])
+		self.patch(sharesight, 'portfolios', lambda name=None: [])
+		typed = self.call('trades', '')
+		scheduled = self.call('trades', '', meta={mcp_server.SCHEDULED: True})
+		self.assertEqual(scheduled.content, [])
+		self.assertFalse(scheduled.is_error)
+		self.assertNotEqual(typed.content, [])
+
+	def test_a_fallback_answers_only_a_report(self):
+		"""Signalbot's catch-all: a stock's profile is answered, but a usage or an Answer is nothing."""
+		meta = {mcp_server.FALLBACK: True}
+		self.assertTrue(self.call('stock', 'T1', meta).content[0].text.startswith('**Co T1**'))
+		self.assertEqual(self.call('stock', 'T1 T2 T3', meta).content, [])
+		self.failing(answer.Answer('no such stock'))
+		self.assertEqual(self.call('stock', 'zzzz', meta).content, [])
+		self.failing(RuntimeError('boom'))
+		self.assertEqual(self.call('stock', 'zzzz', meta).content, [])
+
+	def test_run_as_another_name(self):
+		"""A tool's "command" runs it as one of its names, which says what it does; another name is an error."""
+		self.assertEqual(mcp_server.names_of('ratio')[:2], ['ratio', 'pe'])
+		seen = []
+		read = worker.read
+		self.patch(worker, 'read', lambda text, bot_name: seen.append(text) or read(text, bot_name))
+		result = self.call_as('movers', 'premarket')
+		self.assertEqual(seen[-1], '/premarket')
+		self.assertFalse(result.is_error)
+		result = self.call_as('movers', 'price')
+		self.assertTrue(result.is_error)
+		self.assertIn("isn't run as /price", result.content[0].text)
+
+	def call_as(self, name, command):
+		"""Call a tool with its "command" set."""
+		from mcp import Client
+
+		async def go():
+			"""Connect and call."""
+			async with Client(mcp_server.server()) as client:
+				return await client.call_tool(name, {'text': '', 'command': command})
+		return asyncio.run(go())
+
+	def test_followed_stocks(self):
+		"""The model's tool: the MCP chat's watchlist and what reports cover, as JSON."""
+		watchlist.add(mcp_transport.McpBot().key, 'T3')
+		data = json.loads(self.call(mcp_server.MODEL_TOOL).content[0].text)
+		self.assertEqual(data['watchlist'], ['T3'])
+		self.assertEqual(data['followed'], TICKERS)
+
+	def test_one_watchlist_for_every_client(self):
+		"""/watchlist over MCP is the one owner's list, whichever client calls."""
+		self.call('watchlist', 'add T5')
+		self.assertEqual(watchlist.tickers('mcp:owner'), ['T5'])
+		self.assertEqual(watchlist.tickers(mcp_transport.McpBot().key), ['T5'])
+
+	def test_unknown_tool(self):
+		"""A tool that isn't one is an error answer."""
+		self.assertTrue(self.call('nope').is_error)
+
+	def test_most_images(self):
+		"""At most MOST_IMAGES charts go in one answer, their captions all in the text."""
+		posts = [('chart', b'\x89PNG' + bytes([i]), f'chart {i}') for i in range(6)]
+		content = mcp_server.content(posts)
+		self.assertEqual(len(content), 1 + mcp_server.MOST_IMAGES)
+		self.assertEqual(content[0].text, '\n\n'.join(f'chart {i}' for i in range(6)))
+
+
+@unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
+class Http(FinbotCase):
+	"""The HTTP app's checks: the bearer token and the Host."""
+
+	def statuses(self, *requests):
+		"""Pings to the app at PATH, each with its headers, through ASGI as uvicorn would make them, inside the app's
+		lifespan (the SDK's session manager runs in it): the status each answer starts with."""
+		app = mcp_server.http_app(mcp_server.server(), ['secret-1', 'secret-2'], ['127.0.0.1', 'localhost'])
+		body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}).encode()
+
+		async def post(headers):
+			"""One request: its status."""
+			sent = {'Host': '127.0.0.1', 'Accept': 'application/json, text/event-stream',
+				'Content-Type': 'application/json', **headers}
+			scope = {'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1', 'method': 'POST',
+				'scheme': 'http', 'path': mcp_server.PATH, 'raw_path': mcp_server.PATH.encode(), 'query_string': b'',
+				'root_path': '', 'headers': [(k.lower().encode(), v.encode()) for k, v in sent.items()],
+				'client': ('127.0.0.1', 5), 'server': ('127.0.0.1', 8770)}
+			messages, statuses = [{'type': 'http.request', 'body': body, 'more_body': False}], []
+
+			async def receive():
+				"""The request, then a disconnect."""
+				return messages.pop(0) if messages else {'type': 'http.disconnect'}
+
+			async def send(message):
+				"""Note the status."""
+				if message['type'] == 'http.response.start':
+					statuses.append(message['status'])
+			await app(scope, receive, send)
+			return statuses[0]
+
+		async def go():
+			"""Start the lifespan, send the requests, end it."""
+			started, done = asyncio.Event(), asyncio.Event()
+			steps = [{'type': 'lifespan.startup'}]
+
+			async def receive():
+				"""Start up, then wait for the requests to be done, then shut down."""
+				if steps:
+					return steps.pop(0)
+				await done.wait()
+				return {'type': 'lifespan.shutdown'}
+
+			async def send(message):
+				"""Note that it started."""
+				if message['type'] == 'lifespan.startup.complete':
+					started.set()
+			life = asyncio.create_task(app({'type': 'lifespan', 'asgi': {'version': '3.0'}}, receive, send))
+			await started.wait()
+			out = [await post(headers) for headers in requests]
+			done.set()
+			await life
+			return out
+		return asyncio.run(go())
+
+	def test_a_request_without_a_token_is_refused(self):
+		"""No token, or a wrong one, is 401; the Host must be one allowed."""
+		got = self.statuses({}, {'Authorization': 'Bearer nope'},
+			{'Authorization': 'Bearer secret-2', 'Host': 'evil.example'}, {'Authorization': 'Bearer secret-1'})
+		self.assertEqual(got[:3], [401, 401, 421])
+		self.assertNotIn(got[3], (401, 421)) # past both checks: the SDK answers it
+
+	def test_tokens(self):
+		"""AUTH_TOKENS, comma-separated; unset, one made once and kept in DATA_DIR, private."""
+		self.env(AUTH_TOKENS=' a, b ,,a ')
+		self.assertEqual(mcp_server.tokens(), ['a', 'b', 'a'])
+		self.env(AUTH_TOKENS='')
+		first = mcp_server.tokens()
+		self.assertEqual(mcp_server.tokens(), first)
+		self.assertGreater(len(first[0]), 30)
+		self.assertEqual(stat.S_IMODE(os.stat(state.path(mcp_server.TOKEN_FILE)).st_mode), 0o600)
+
+	def test_hosts_and_bind(self):
+		"""The Host names answered, and MCP_BIND read."""
+		self.env(MCP_ALLOWED_HOSTS='finbot.example, ,proxy:8443', MCP_BIND='[::1]:8770')
+		hosts = mcp_server.allowed_hosts()
+		self.assertEqual(hosts[:2], ['127.0.0.1', 'localhost'])
+		self.assertEqual(hosts[-2:], ['finbot.example', 'proxy:8443'])
+		self.assertEqual(mcp_server.bind(), ('::1', 8770))
+		self.env(MCP_BIND='8770')
+		with self.assertRaises(ValueError):
+			mcp_server.bind()
+
+
+class SignalbotEntry(FinbotCase):
+	"""util/signalbot_config.py's entry for Signalbot's MCP servers file."""
+
+	def test_entry(self):
+		"""A direct chat command per tool (but /jobs; /help as /finhelp), named commands with their tool's command
+		fixed, /stock the fallback, /watchlist for admins and mods, the token from Signalbot's environment."""
+		sys.path.insert(0, os.path.join(ROOT, 'util'))
+		self.addCleanup(sys.path.remove, os.path.join(ROOT, 'util'))
+		import signalbot_config
+		server = signalbot_config.entry('http://h:1/mcp', 'finbot', 'TOKEN')['finbot']
+		commands = server['chat_commands']
+		tools = {name for name, *_ in mcp_server.tools()} - {mcp_server.MODEL_TOOL}
+		self.assertEqual({c['tool'] for c in commands.values()}, tools)
+		self.assertNotIn('jobs', commands)
+		self.assertEqual(commands['finhelp']['tool'], 'help')
+		premarket = commands['premarket']
+		self.assertEqual((premarket['tool'], premarket['args']), ('movers', {'command': 'premarket'}))
+		self.assertTrue(commands['stock']['fallback'])
+		self.assertEqual(commands['stock']['aliases'], ['profile'])
+		self.assertEqual(commands['watchlist']['allowed'], 'admins, mods')
+		self.assertEqual(server['headers'], {'Authorization': 'Bearer ${TOKEN}'})
+		self.assertEqual(server['allowed_tools'], [mcp_server.MODEL_TOOL])
+		for name, command in commands.items():
+			self.assertTrue(worker.SLASH_NAME.fullmatch(name), name)
+			self.assertTrue(command['help'].startswith('/') or name == 'finhelp', name)
+			for named in [command.get('args', {}).get('command'), *command.get('aliases', ())]:
+				if named:
+					self.assertIn(named, mcp_server.names_of(command['tool']))
+
+
+class WithoutTheSdk(FinbotCase):
+	"""finbot with MCP_BIND unset never starts the server; set, without the SDK, it logs why and carries on."""
+
+	def test_start(self):
+		"""start() starts no thread where MCP_BIND is unset."""
+		with mock.patch('threading.Thread') as thread:
+			mcp_server.start()
+		thread.assert_not_called()
+
+	def test_serve_without_the_sdk(self):
+		"""serve() with the SDK unimportable logs an error and returns."""
+		self.env(MCP_BIND='127.0.0.1:0')
+		with mock.patch.dict('sys.modules', {'uvicorn': None}), mock.patch.object(mcp_server.log, 'error') as error:
+			mcp_server.serve()
+		self.assertIn("isn't installed", error.call_args[0][0])
+
+
+if __name__ == '__main__':
+	unittest.main()
