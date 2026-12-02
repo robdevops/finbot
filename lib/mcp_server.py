@@ -9,6 +9,12 @@ need them, so finbot starts without them where MCP_BIND is unset.
     message would, through an McpBot (lib/mcp_transport.py), and answers with what it would post: its texts in
     Markdown, joined, then each chart as a PNG. A failure is the error's one line, with isError. The command tools
     are for the bot that calls them, not its model (_meta visibility ["bot"], and MCP Apps' ui.visibility ["app"]).
+  - **Buttons**: an answer whose last post has buttons (a chart's periods, a picker's) declares them in its _meta
+    (VENDOR "buttons", rows of {label, data, highlight}, and "onPress": PRESS_TOOL), which Signalbot shows under it.
+    A press calls PRESS_TOOL with {"press": the button's data}, for the bot alone as the commands are: its answer is
+    what the message pressed shows now (the press's edit, with its own buttons), which Signalbot edits it to; one that
+    can't be done (a ninth ticker, too few prices for a period, buttons of finbot's .jobs menu) is a toast (VENDOR
+    "toast"), the message left as it is.
   - **followed_stocks** (MODEL_TOOL), the model's one tool: the watchlist and the Sharesight holdings, as JSON, read
     only.
   - **_meta**: a call whose _meta has VENDOR "scheduled" is a schedule's (Signalbot's /schedule): a report with nothing
@@ -28,8 +34,10 @@ import threading
 import time
 
 from lib import answer
+from lib import buttons
 from lib import config
 from lib import delivery
+from lib import inbound
 from lib import log
 from lib import mcp_transport
 from lib import state
@@ -40,6 +48,12 @@ NAME = 'finbot'
 PATH = '/mcp'
 VENDOR = 'io.github.robdevops.signalbot/' # Signalbot's _meta keys
 SCHEDULED, FALLBACK, VISIBILITY = VENDOR + 'scheduled', VENDOR + 'fallback', VENDOR + 'visibility'
+BUTTONS, ON_PRESS, TOAST = VENDOR + 'buttons', VENDOR + 'onPress', VENDOR + 'toast'
+PRESS_TOOL = 'press' # a button's press, for the bot alone
+EXPIRED = "These buttons have expired" # the toast of a press finbot can't answer (the .jobs menu's, or unknown data)
+MOST_BUTTONS = 5 # rows of an answer's buttons, and buttons in a row: Signalbot's limits
+MOST_LABEL = 32 # characters of a button's label, as Signalbot shows one
+FOR_THE_BOT = {VISIBILITY: ['bot'], 'ui': {'visibility': ['app']}} # a tool for the bot alone, never its model
 MODEL_TOOL = 'followed_stocks' # the model's one tool, read only (the command /watchlist is another tool)
 LEFT_OUT = ('jobs',) # slash commands with no tool: Signalbot's /schedule runs reports on the MCP path
 TOKEN_FILE = 'finbot_mcp_token' # in DATA_DIR: the token made when AUTH_TOKENS is unset
@@ -63,8 +77,10 @@ def tools():
 			schema['properties']['command'] = {'type': 'string', 'enum': names, 'description':
 				f"the name to run /{slash.name} as, where the name says what it does (/premarket for /movers); "
 				f"unset, /{slash.name}"}
-		meta = {VISIBILITY: ['bot'], 'ui': {'visibility': ['app']}}
-		out.append((slash.name, f"/{slash.name}: {slash.description}", schema, meta, False))
+		out.append((slash.name, f"/{slash.name}: {slash.description}", schema, FOR_THE_BOT, False))
+	out.append((PRESS_TOOL, "A button pressed under one of finbot's answers: what the message shows now.",
+		{'type': 'object', 'properties': {'press': {'type': 'string', 'description': "the button's data"}},
+		'required': ['press']}, FOR_THE_BOT, False))
 	out.append((MODEL_TOOL, "The stocks finbot follows: its watchlist, and the holdings of the Sharesight portfolios, "
 		"as JSON {watchlist: [tickers], followed: [tickers]}. Read only.", {'type': 'object', 'properties': {}},
 		None, True))
@@ -85,10 +101,10 @@ def run(name, text='', scheduled=False, fallback=False, command_name=None):
 	dest = mcp_transport.McpBot()
 	dest.scheduled = scheduled
 	if command_name and command_name not in names_of(name):
-		return [('text', f"/{name} isn't run as /{command_name}: it goes by {', '.join(names_of(name))}.")], True
+		return [('text', f"/{name} isn't run as /{command_name}: it goes by {', '.join(names_of(name))}.", [])], True
 	command, args = worker.read(f"/{command_name or name} {text}".strip(), '')
 	if command is None:
-		return ([] if fallback else [('text', f"No command /{name}: the tools are the commands.")]), not fallback
+		return ([] if fallback else [('text', f"No command /{name}: the tools are the commands.", [])]), not fallback
 	try:
 		how = worker.answered(worker.Request(dest), command, args)
 	except Exception as e:
@@ -102,6 +118,51 @@ def run(name, text='', scheduled=False, fallback=False, command_name=None):
 	return dest.posts, False
 
 
+def press(data):
+	"""A button pressed (its data), as worker.process_callback answers one, in the MCP chat: (posts, failed, toast),
+	the posts what the message pressed shows now; toast, said to the presser alone where the press does nothing:
+	a refusal (buttons.refusal: a ninth ticker), an Answer (too few prices for that period), EXPIRED for a button finbot
+	can't answer on the MCP path (the .jobs menu's, which has no tool; data of none). Who may press is Signalbot's
+	to say (its chat command's allowed), as it is who may run the command."""
+	if why := buttons.refusal(data):
+		return [], False, why
+	pressed = buttons.parse(data)
+	if isinstance(pressed, buttons.MenuPress) or (handling := worker.pressing(pressed)) is None:
+		return [], False, EXPIRED
+	handler, context, _ = handling
+	dest = mcp_transport.McpBot(pressed=True)
+	try:
+		handler(dest, inbound.Press('mcp', '', mcp_transport.OWNER, '', data), pressed)
+	except answer.Answer as e:
+		return [], False, ' '.join(map(str, e.lines))
+	except Exception as e:
+		delivery.report_error(e, dest, context=context)
+		return [], True, ''
+	return dest.posts, False, ''
+
+
+def declared(posts):
+	"""The buttons of an answer's last post that has any, as Signalbot takes them (BUTTONS): rows of {label, data,
+	highlight}, a label cut to MOST_LABEL, highlight on the one shown now and a toggle's tone (buttons.look); a row
+	longer than MOST_BUTTONS in rows of that, and as many rows at most, as Discord's are. None for no buttons."""
+	rows = next((post[-1] for post in reversed(posts) if post[-1]), [])
+	rows = [row[i:i + MOST_BUTTONS] for row in rows for i in range(0, len(row), MOST_BUTTONS)][:MOST_BUTTONS]
+	return [[{'label': button.label.strip()[:MOST_LABEL].strip() or '·', 'data': button.data,
+		'highlight': bool(buttons.look(button))} for button in row] for row in rows] or None
+
+
+def result(posts, failed, toast=''):
+	"""The CallToolResult of posts: their content, the last buttons (declared) in its _meta with PRESS_TOOL to press
+	them, or a toast with none."""
+	import mcp_types as types
+	meta = {}
+	if not failed and (rows := declared(posts)):
+		meta = {BUTTONS: rows, ON_PRESS: PRESS_TOOL}
+	if toast:
+		meta[TOAST] = toast
+	return types.CallToolResult(content=content(posts), is_error=failed, _meta=meta or None)
+
+
 def followed():
 	"""MODEL_TOOL's answer: the MCP chat's watchlist, and what reports cover (it and the holdings)."""
 	key = mcp_transport.McpBot().key
@@ -112,7 +173,7 @@ def content(posts):
 	"""The posts as an answer's content: their texts joined (a chart's caption among them), cut to MOST_TEXT, then each
 	chart's PNG, at most MOST_IMAGES; [] for none."""
 	import mcp_types as types
-	texts = [post[1] if post[0] == 'text' else post[2] for post in posts]
+	texts = [post[1] if post[0] == 'text' else post[2] for post in posts] # each ends with its buttons
 	images = [post[1] for post in posts if post[0] == 'chart'][:MOST_IMAGES]
 	text = '\n\n'.join(filter(None, texts))
 	if len(text) > MOST_TEXT: # several posts, a long reply's parts and charts' captions, cut to one answer's
@@ -145,6 +206,11 @@ def server():
 			data = await anyio.to_thread.run_sync(followed)
 			return types.CallToolResult(content=[types.TextContent(text=json.dumps(data))])
 		arguments = params.arguments or {}
+		if params.name == PRESS_TOOL:
+			if not isinstance(data := arguments.get('press'), str):
+				return types.CallToolResult(content=[types.TextContent(text='"press" is the button\'s data.')],
+					is_error=True)
+			return result(*await anyio.to_thread.run_sync(lambda: press(data)))
 		text, name = arguments.get('text', ''), arguments.get('command')
 		if not isinstance(text, str) or not isinstance(name, (str, type(None))):
 			why = '"text" is a string, the words after the command, and "command" one of its names.'
@@ -152,7 +218,7 @@ def server():
 		meta = dict(ctx.meta or {})
 		posts, failed = await anyio.to_thread.run_sync(lambda: run(params.name, text.strip(),
 			bool(meta.get(SCHEDULED)), bool(meta.get(FALLBACK)), name))
-		return types.CallToolResult(content=content(posts), is_error=failed)
+		return result(posts, failed)
 
 	return Server(NAME, version=version(), title="finbot", instructions=INSTRUCTIONS,
 		get_tool_input_schema=lambda name: entries[name][1] if name in entries else None,

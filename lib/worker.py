@@ -604,7 +604,7 @@ def send_picker(request, cmd, found, group, period, shown, mask):
 		request.reply(lines, chart, rows)
 	else: # nothing to draw (no holdings, too few prices): a photo all the same, which a press can turn into a chart
 		dest.chart(render.blank(), '\n'.join(lines), rows)
-	if cmd == 't' and pick.as_photo(dest, cmd) and dest.primes and delivery.interactive(dest): # the picker's others
+	if cmd == 't' and pick.as_photo(dest, cmd) and delivery.interactive(dest): # the picker's others
 		charts.prime_in_background(request.service, pick.treemaps(request.service, group, found, 0))
 	elif cmd == 'c' and chart:
 		prime_periods(dest, 'c', pick.shown_names(cmd, found, shown), period)
@@ -622,7 +622,7 @@ def prime_periods(dest, kind, args, shown):
 	"""After a chart with period buttons is sent to a chat (dest; kind, args and the period `shown`: charts.build), its
 	other periods are drawn in the background to fill the cache, where the chat can use them: a command asked for, or a
 	picker's press, with charts."""
-	if dest.takes_charts and dest.primes and config.settings.graph and delivery.interactive(dest):
+	if dest.takes_charts and config.settings.graph and delivery.interactive(dest):
 		charts.prime_in_background(dest.dialect, charts.periods(kind, args, dest.dialect, dest.key, shown))
 
 def on_who(request, args):

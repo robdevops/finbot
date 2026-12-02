@@ -1,6 +1,6 @@
-"""The MCP server's chat (lib/mcp_server.py): a Transport that posts nothing, but keeps what a command would post,
-its texts and its charts' PNGs, for the tool's answer. One per call; its key is the one owner's (OWNER), so every
-MCP client shares one watchlist."""
+"""The MCP server's chat (lib/mcp_server.py): a Transport that posts nothing, but keeps what a command, or a press of
+one of its buttons, would post: its texts and its charts' PNGs, each with its buttons, for the tool's answer. One per
+call; its key is the one owner's (OWNER), so every MCP client shares one watchlist."""
 from lib import dialects
 from lib import transports
 
@@ -8,12 +8,13 @@ OWNER = 'owner' # the MCP chat's id: its key is mcp:owner, whichever client call
 
 
 class McpBot(transports.Transport):
-	"""What a command posts over MCP, kept in order (posts): ('text', text) or ('chart', png, caption). Buttons are
-	left out until the MCP path takes them."""
+	"""What a command posts over MCP, kept in order (posts): ('text', text, buttons) or ('chart', png, caption,
+	buttons), buttons its rows of buttons.Button ([] for none). A press's edit of the message pressed is kept as a post
+	too, the press's answer: the client edits the message with it. Buttons are never changed alone, nor a period shown
+	again from before (Transport.edit_buttons, reshow): every press redraws the message whole."""
 	name = 'mcp'
 	dialect = dialects.MARKDOWN
 	shows_typing = False
-	primes = False # no buttons to press for another period, grouping or portfolio
 
 	def __init__(self, where=OWNER, message=None, interaction='', pressed=False):
 		"""A call's chat: nothing posted yet."""
@@ -26,11 +27,19 @@ class McpBot(transports.Transport):
 		return True
 
 	def post_text(self, text, buttons=None):
-		"""Keep a message's text; its number among the posts is its answer."""
-		self.posts.append(('text', text))
+		"""Keep a message's text and buttons; its number among the posts is its answer."""
+		self.posts.append(('text', text, buttons or []))
 		return len(self.posts)
 
 	def post_chart(self, photo, caption, buttons=None):
-		"""Keep a chart's PNG bytes and caption; its number among the posts is its answer."""
-		self.posts.append(('chart', bytes(photo), caption))
+		"""Keep a chart's PNG bytes, caption and buttons; its number among the posts is its answer."""
+		self.posts.append(('chart', bytes(photo), caption, buttons or []))
 		return len(self.posts)
+
+	def edit_text(self, message, text, buttons=None):
+		"""Keep a press's edit of the message pressed, to text and buttons, as a post (the press's answer)."""
+		self.post_text(text, buttons)
+
+	def replace_chart(self, message, photo, caption, buttons):
+		"""Keep a press's edit of the chart message pressed, to a chart, as a post (the press's answer)."""
+		self.post_chart(photo, caption, buttons)

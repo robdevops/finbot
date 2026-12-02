@@ -199,6 +199,8 @@ Ground rules from the owner:
      client.
 3. **Buttons:** addon buttons opened to plain servers in Signalbot, emitted by finbot.
    - Milestone: period buttons, compare ticks and watchlist Edit on Telegram, Slack and Discord.
+   - Done in finbot: every answer's buttons in its `_meta`, the `press` tool, priming back on; the milestone is the
+     owner's test through Signalbot.
 4. **Schedules:** RFC 9557 zones, durations, weekday sets, half-year, on/off, queueing.
    - Milestone: the printed `/schedule` commands, entered in a group, post at New York's close through daylight
      saving.

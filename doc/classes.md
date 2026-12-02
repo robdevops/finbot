@@ -24,7 +24,8 @@ a network's update reader in its `*_common.py` and a markup dialect in `lib/dial
 - `delivery.Report` (lines, a chart spec, buttons) and `delivery.Preloader` (charts drawn ahead of presses).
 
 ## MCP (Signalbot, or any MCP client)
-- `mcp_transport.McpBot`: a `Transport` that posts nothing but keeps what a command would post, for an MCP tool's answer.
+- `mcp_transport.McpBot`: a `Transport` that posts nothing but keeps what a command, or a press's edit, would post
+  (with its buttons), for an MCP tool's answer.
 - `mcp_server.TokenCheck` (a bearer token is one of `AUTH_TOKENS`) and `mcp_server.RequestLog` (one log line per HTTP
   request, a refusal with why).
 

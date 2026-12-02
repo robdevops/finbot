@@ -14,6 +14,14 @@ Streamable HTTP at `http://MCP_BIND/mcp`:
   (`premarket` for `movers`). The answer is what the command would post in a chat: its text in Markdown (Signalbot
   renders it as each network does), then each chart as a PNG (at most 4). The text is at most 8,000 characters, Signalbot's cap, which each network splits into as many messages as it needs; a longer one is cut there, with a last line saying so (✂️ Cut short). Arguments it can't take answer its usage;
   a failure answers its one line, as an error. These tools are for the bot that calls them, not its model.
+- **Buttons:** an answer with buttons (a chart's periods, the pickers of `/price`, `/holdings` and `/treemap` typed
+  bare and their pages, the compare ticks, the watchlist's Edit) declares them in its `_meta`, and Signalbot shows them
+  under it where the network has buttons (Telegram, Discord, Slack; on Signal, type the command with its argument,
+  `/price aapl 1y`). A press calls the **`press`** tool, for the bot alone as the commands are, with the button's
+  data, and Signalbot edits the message to its answer: the chart for that period, the next page, the ticks. What a
+  press can't do (a ninth ticker, too few prices for a period) shows on the button for a moment, the message left as
+  it is. Who may press is the command's `allowed` in Signalbot, so the watchlist's Edit is for a group's admins and
+  mods.
 - **`followed_stocks`**, the model's one tool: the watchlist and what reports cover (it and the Sharesight holdings), as
   JSON, read only.
 - **Scheduled runs:** a call that Signalbot's `/schedule` makes (its `_meta` says so) of a report with nothing to show
@@ -27,7 +35,7 @@ A report that remembers what it has told a chat (trades, rating changes, record 
 MCP client, as they share one chat: scheduled in two groups, a new trade is posted only in the first whose schedule
 runs. Schedule each in one chat; they move to finbot's event feed, which Signalbot posts to every subscribed chat.
 
-Not yet on the MCP path: buttons (periods, pickers, compare ticks, the watchlist's Edit), the event feed (trades,
+Not yet on the MCP path: the event feed (trades,
 ratings, milestones and movers posted as they happen) and the Docker image's SDK; see `doc/signalbot-plan.md`.
 
 ## Setting it up

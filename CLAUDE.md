@@ -97,7 +97,9 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   is set (`start`, from bot.py: `serve` in a daemon thread, its own event loop, uvicorn): a tool per slash command
   but /jobs, `{"text", "command"}`, run by `run` as a chat message would be through an `McpBot`
   (`lib/mcp_transport.py`, the chat `mcp:owner`, one watchlist for every client; the `Markdown` dialect, named `mcp`),
-  its posts the answer (`content`: the texts, then the charts' PNGs); the model's `followed_stocks`; `_meta`'s
+  its posts the answer (`content`: the texts, then the charts' PNGs), the last post's buttons in its `_meta`
+  (`declared`, pressed through the `press` tool: `press`, a handler of `worker.pressing` on an `McpBot`, whose edits
+  are kept as posts; what it can't do a toast); the model's `followed_stocks`; `_meta`'s
   scheduled (nothing to show answers nothing) and fallback (Signalbot's /AAPL: only a report is answered); the bearer
   token (`AUTH_TOKENS`, or `TOKEN_FILE` in DATA_DIR) and the Host (`MCP_ALLOWED_HOSTS`). The SDK and uvicorn are
   imported inside its functions only. `util/signalbot_config.py` prints Signalbot's entry for it.

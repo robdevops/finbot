@@ -102,6 +102,7 @@ class Markdown(Dialect):
 	__slots__ = ()
 	styles = {'bold': ('**', '**'), 'italic': ('_', '_'), 'strike': ('~~', '~~')}
 	text_limit = caption_limit = 8000 # an MCP answer's text, as Signalbot posts one (its networks split it)
+	button_rows = 5 # Signalbot's: an answer's buttons are at most 5 rows of 5
 
 	def _link(self, url, text):
 		"""[text](url): brackets in the text and parentheses in the url would end it early."""

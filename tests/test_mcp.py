@@ -41,6 +41,104 @@ class McpCase(FinbotCase):
 
 
 @unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
+class Buttons(McpCase):
+	"""An answer's buttons in its _meta, and the press tool that answers them."""
+
+	def press(self, data):
+		"""Call the press tool with a button's data: the result."""
+		from mcp import Client
+
+		async def go():
+			"""Connect and press."""
+			async with Client(mcp_server.server()) as client:
+				return await client.call_tool(mcp_server.PRESS_TOOL, {'press': data})
+		return asyncio.run(go())
+
+	def rows(self, result):
+		"""The rows of buttons a result declares, checked against Signalbot's rules: at most 5 rows of 5, a label of 1
+		to 32 characters with no space around it, data of 1 to 64 bytes, each button's its own; pressed by press."""
+		rows = result.meta[mcp_server.BUTTONS]
+		self.assertEqual(result.meta[mcp_server.ON_PRESS], mcp_server.PRESS_TOOL)
+		self.assertLessEqual(len(rows), 5)
+		every = [button for row in rows for button in row]
+		for row in rows:
+			self.assertTrue(0 < len(row) <= 5)
+		for button in every:
+			self.assertTrue(0 < len(button['label']) <= 32 and button['label'] == button['label'].strip(), button)
+			self.assertTrue(0 < len(button['data'].encode()) <= 64, button)
+		self.assertEqual(len({button['data'] for button in every}), len(every))
+		return rows
+
+	def by_label(self, rows, label):
+		"""The button of rows labelled label."""
+		return next(button for row in rows for button in row if button['label'] == label)
+
+	def test_a_period_press_redraws_the_chart(self):
+		"""/price T1's chart declares its period buttons (its picker's), the one shown highlighted; pressing 1Y answers
+		the chart for that year, under the same buttons with 1Y highlighted."""
+		rows = self.rows(self.call('price', 'T1'))
+		self.assertEqual([button['label'] for button in rows[0] if button['highlight']], ['Max'])
+		result = self.press(self.by_label(rows, '1Y')['data'])
+		self.assertFalse(result.is_error)
+		self.assertEqual([part.type for part in result.content], ['text', 'image'])
+		self.assertIn('T1', result.content[0].text)
+		self.assertTrue(self.by_label(self.rows(result), '1Y')['highlight'])
+		self.assertFalse(self.by_label(self.rows(result), 'Max')['highlight'])
+
+	def test_a_chart_period_press(self):
+		"""A report's chart with period buttons (/performance's) redraws for the period pressed."""
+		rows = self.rows(self.call('performance'))
+		other = next(button for row in rows for button in row if not button['highlight'])
+		result = self.press(other['data'])
+		self.assertEqual([part.type for part in result.content], ['text', 'image'])
+		self.assertTrue(self.by_label(self.rows(result), other['label'])['highlight'])
+
+	def test_pickers_and_their_pages(self):
+		"""Typed bare, /holdings and /treemap answer their first portfolio under the picker, and the ticker picker
+		(price's +) a page of tickers, each within Signalbot's 5 rows of 5."""
+		for name in ('holdings', 'treemap'):
+			self.assertTrue(self.by_label(self.rows(self.call(name)), 'Rob')['highlight'])
+		rows = self.rows(self.call('price'))
+		picker = self.press(self.by_label(rows, '+')['data'])
+		labels = [button['label'] for row in self.rows(picker) for button in row]
+		self.assertEqual((labels[:3], labels[-2:]), (['T0', 'T1', 'T10'], ['Back', '▶'])) # 20 a page, and the next
+
+	def test_the_watchlist_edit(self):
+		"""/watchlist's Edit shows a button per ticker; one pressed is struck through and highlighted, and Delete
+		deletes it."""
+		for ticker in ('T1', 'T2'):
+			self.call('watchlist', f'add {ticker}')
+		listed = self.call('watchlist')
+		self.assertTrue(listed.content[0].text.startswith("I'm currently tracking:"))
+		editing = self.press(self.by_label(self.rows(listed), 'Edit')['data'])
+		self.assertNotIn('red', editing.content[0].text)
+		ticked = self.press(self.by_label(self.rows(editing), 'T1')['data'])
+		self.assertIn('~~', ticked.content[0].text)
+		self.assertTrue(self.by_label(self.rows(ticked), 'T1')['highlight'])
+		self.press(self.by_label(self.rows(ticked), 'Delete')['data'])
+		self.assertEqual(watchlist.tickers(mcp_transport.McpBot().key), ['T2'])
+
+	def test_what_a_press_cant_do_is_a_toast(self):
+		"""A press refused (a ninth ticker), an Answer (too few prices for a period), the .jobs menu's buttons and
+		unknown data each answer a toast alone, the message left as it is; a failure is an error."""
+		data = self.by_label(self.rows(self.call('price', 'T1')), '1Y')['data']
+		self.patch(buttons, 'refusal', lambda data: 'Up to 8 tickers')
+		self.assertEqual(self.press(data).meta[mcp_server.TOAST], 'Up to 8 tickers')
+		self.patch(buttons, 'refusal', lambda data: None)
+		self.patch(worker, 'pick_press', mock.Mock(side_effect=answer.Answer('Too few prices to draw 1Y')))
+		result = self.press(data)
+		self.assertEqual((result.content, result.meta[mcp_server.TOAST]), ([], 'Too few prices to draw 1Y'))
+		for expired in (buttons.menu_button('Edit', 'edit', [0], 'a1b2').data, 'nonsense'):
+			self.assertEqual(self.press(expired).meta[mcp_server.TOAST], mcp_server.EXPIRED)
+		self.patch(worker, 'pick_press', mock.Mock(side_effect=RuntimeError('boom')))
+		self.assertTrue(self.press(data).is_error)
+
+	def test_no_buttons_no_meta(self):
+		"""An answer without buttons declares none."""
+		self.assertNotIn(mcp_server.BUTTONS, self.call('stock', 'T1').meta or {})
+
+
+@unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
 class Tools(McpCase):
 	"""What the server offers, and how a command's tool answers."""
 
@@ -54,9 +152,10 @@ class Tools(McpCase):
 				return (await client.list_tools()).tools
 		listed = {tool.name: tool for tool in asyncio.run(go())}
 		slashes = {slash.name for slash in worker.slash_commands()}
-		self.assertEqual(set(listed), slashes - {'jobs'} | {mcp_server.MODEL_TOOL})
+		self.assertEqual(set(listed), slashes - {'jobs'} | {mcp_server.MODEL_TOOL, mcp_server.PRESS_TOOL})
 		price = listed['price']
 		self.assertEqual(price.meta[mcp_server.VISIBILITY], ['bot'])
+		self.assertEqual(listed[mcp_server.PRESS_TOOL].meta[mcp_server.VISIBILITY], ['bot'])
 		self.assertIn('text', price.input_schema['properties'])
 		self.assertTrue(listed[mcp_server.MODEL_TOOL].annotations.read_only_hint)
 		self.assertIsNone(listed[mcp_server.MODEL_TOOL].meta)
@@ -296,7 +395,7 @@ class SignalbotEntry(FinbotCase):
 		import signalbot_config
 		server = signalbot_config.entry('http://h:1/mcp', 'finbot', 'TOKEN')['finbot']
 		commands = server['chat_commands']
-		tools = {name for name, *_ in mcp_server.tools()} - {mcp_server.MODEL_TOOL}
+		tools = {name for name, *_ in mcp_server.tools()} - {mcp_server.MODEL_TOOL, mcp_server.PRESS_TOOL}
 		self.assertEqual({c['tool'] for c in commands.values()}, tools)
 		self.assertNotIn('jobs', commands)
 		self.assertEqual(commands['finhelp']['tool'], 'help')
