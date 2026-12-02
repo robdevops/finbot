@@ -12,7 +12,7 @@ Streamable HTTP at `http://MCP_BIND/mcp`:
   (every slash command but `/jobs`, whose reports Signalbot's `/schedule` runs). Each takes `{"text": "<the words after
   the command>"}`, and optionally `{"command": "<one of its other names>"}` where the name says what it does
   (`premarket` for `movers`). The answer is what the command would post in a chat: its text in Markdown (Signalbot
-  renders it as each network does), then each chart as a PNG (at most 4). Arguments it can't take answer its usage;
+  renders it as each network does), then each chart as a PNG (at most 4). The text is at most 8,000 characters, Signalbot's cap, which each network splits into as many messages as it needs; a longer one is cut there, with a last line saying so (✂️ Cut short). Arguments it can't take answer its usage;
   a failure answers its one line, as an error. These tools are for the bot that calls them, not its model.
 - **`followed_stocks`**, the model's one tool: the watchlist and what reports cover (it and the Sharesight holdings), as
   JSON, read only.

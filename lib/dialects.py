@@ -101,7 +101,7 @@ class Markdown(Dialect):
 	does (Signal's text styles, Telegram's entities), and any other client as Markdown."""
 	__slots__ = ()
 	styles = {'bold': ('**', '**'), 'italic': ('_', '_'), 'strike': ('~~', '~~')}
-	text_limit = caption_limit = 4000 # an MCP answer's text, as Signalbot posts one
+	text_limit = caption_limit = 8000 # an MCP answer's text, as Signalbot posts one (its networks split it)
 
 	def _link(self, url, text):
 		"""[text](url): brackets in the text and parentheses in the url would end it early."""

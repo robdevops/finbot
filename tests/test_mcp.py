@@ -163,8 +163,9 @@ class Tools(McpCase):
 		self.assertNotIn('Alternative syntax', text)
 
 	def test_a_long_answer_is_cut(self):
-		"""Texts joined past MOST_TEXT are cut to it, ending with CUT."""
-		content = mcp_server.content([('text', 'x' * 3000), ('text', 'y' * 3000)])
+		"""Texts joined past MOST_TEXT are cut to it, ending with CUT's footer, which says so."""
+		most = mcp_server.MOST_TEXT
+		content = mcp_server.content([('text', 'x' * (most // 2 + 10)), ('text', 'y' * most)])
 		self.assertEqual(len(content[0].text), mcp_server.MOST_TEXT)
 		self.assertTrue(content[0].text.endswith(mcp_server.CUT))
 

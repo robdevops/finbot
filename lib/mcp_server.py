@@ -44,8 +44,8 @@ MODEL_TOOL = 'followed_stocks' # the model's one tool, read only (the command /w
 LEFT_OUT = ('jobs',) # slash commands with no tool: Signalbot's /schedule runs reports on the MCP path
 TOKEN_FILE = 'finbot_mcp_token' # in DATA_DIR: the token made when AUTH_TOKENS is unset
 MOST_IMAGES = 4 # charts in one answer, as Signalbot posts them
-MOST_TEXT = 4000 # characters of one answer's text, as Signalbot posts them
-CUT = '\n…' # what ends a text cut to MOST_TEXT
+MOST_TEXT = 8000 # characters of one answer's text: Signalbot's cap, as every network's on one reply
+CUT = '\n\n✂️ Cut short: the rest is too long for one answer.' # the footer of a text cut to MOST_TEXT
 INSTRUCTIONS = ("finbot: stock market reports. The followed_stocks tool gives the stocks it follows (the watchlist "
 	"and the Sharesight holdings); its other tools are chat commands, for the bot that calls them.")
 
