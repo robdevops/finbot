@@ -13,8 +13,8 @@ need them, so finbot starts without them where MCP_BIND is unset.
     (VENDOR "buttons", rows of {label, data, highlight}, and "onPress": PRESS_TOOL), which Signalbot shows under it.
     A press calls PRESS_TOOL with {"press": the button's data}, for the bot alone as the commands are: its answer is
     what the message pressed shows now (the press's edit, with its own buttons), which Signalbot edits it to; one that
-    can't be done (a ninth ticker, too few prices for a period, buttons of finbot's .jobs menu) is a toast (VENDOR
-    "toast"), the message left as it is.
+    can't be done (a ninth ticker, too few prices for a period) is a toast (VENDOR "toast"), the message left as it
+    is; a button it doesn't answer (the .jobs menu's, an old one's) does nothing.
   - **followed_stocks** (MODEL_TOOL), the model's one tool: the watchlist and the Sharesight holdings, as JSON, read
     only.
   - **_meta**: a call whose _meta has VENDOR "scheduled" is a schedule's (Signalbot's /schedule): a report with nothing
@@ -50,7 +50,6 @@ VENDOR = 'io.github.robdevops.signalbot/' # Signalbot's _meta keys
 SCHEDULED, FALLBACK, VISIBILITY = VENDOR + 'scheduled', VENDOR + 'fallback', VENDOR + 'visibility'
 BUTTONS, ON_PRESS, TOAST = VENDOR + 'buttons', VENDOR + 'onPress', VENDOR + 'toast'
 PRESS_TOOL = 'press' # a button's press, for the bot alone
-EXPIRED = "These buttons have expired" # the toast of a press finbot can't answer (the .jobs menu's, or unknown data)
 MOST_BUTTONS = 5 # rows of an answer's buttons, and buttons in a row: Signalbot's limits
 MOST_LABEL = 32 # characters of a button's label, as Signalbot shows one
 FOR_THE_BOT = {VISIBILITY: ['bot'], 'ui': {'visibility': ['app']}} # a tool for the bot alone, never its model
@@ -121,14 +120,14 @@ def run(name, text='', scheduled=False, fallback=False, command_name=None):
 def press(data):
 	"""A button pressed (its data), as worker.process_callback answers one, in the MCP chat: (posts, failed, toast),
 	the posts what the message pressed shows now; toast, said to the presser alone where the press does nothing:
-	a refusal (buttons.refusal: a ninth ticker), an Answer (too few prices for that period), EXPIRED for a button finbot
-	can't answer on the MCP path (the .jobs menu's, which has no tool; data of none). Who may press is Signalbot's
-	to say (its chat command's allowed), as it is who may run the command."""
+	a refusal (buttons.refusal: a ninth ticker) or an Answer (too few prices for that period). A button finbot doesn't
+	answer on the MCP path (the .jobs menu's, which has no tool; data of none) does nothing. Who may press is
+	Signalbot's to say (its chat command's allowed), as it is who may run the command."""
 	if why := buttons.refusal(data):
 		return [], False, why
 	pressed = buttons.parse(data)
 	if isinstance(pressed, buttons.MenuPress) or (handling := worker.pressing(pressed)) is None:
-		return [], False, EXPIRED
+		return [], False, ''
 	handler, context, _ = handling
 	dest = mcp_transport.McpBot(pressed=True)
 	try:

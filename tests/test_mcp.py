@@ -119,8 +119,8 @@ class Buttons(McpCase):
 		self.assertEqual(watchlist.tickers(mcp_transport.McpBot().key), ['T2'])
 
 	def test_what_a_press_cant_do_is_a_toast(self):
-		"""A press refused (a ninth ticker), an Answer (too few prices for a period), the .jobs menu's buttons and
-		unknown data each answer a toast alone, the message left as it is; a failure is an error."""
+		"""A press refused (a ninth ticker) or an Answer (too few prices for a period) answers a toast alone, the
+		message left as it is; the .jobs menu's buttons and unknown data answer nothing; a failure is an error."""
 		data = self.by_label(self.rows(self.call('price', 'T1')), '1Y')['data']
 		self.patch(buttons, 'refusal', lambda data: 'Up to 8 tickers')
 		self.assertEqual(self.press(data).meta[mcp_server.TOAST], 'Up to 8 tickers')
@@ -128,8 +128,9 @@ class Buttons(McpCase):
 		self.patch(worker, 'pick_press', mock.Mock(side_effect=answer.Answer('Too few prices to draw 1Y')))
 		result = self.press(data)
 		self.assertEqual((result.content, result.meta[mcp_server.TOAST]), ([], 'Too few prices to draw 1Y'))
-		for expired in (buttons.menu_button('Edit', 'edit', [0], 'a1b2').data, 'nonsense'):
-			self.assertEqual(self.press(expired).meta[mcp_server.TOAST], mcp_server.EXPIRED)
+		for unanswered in (buttons.menu_button('Edit', 'edit', [0], 'a1b2').data, 'nonsense'):
+			result = self.press(unanswered)
+			self.assertEqual((result.content, result.is_error, result.meta.get(mcp_server.TOAST)), ([], False, None))
 		self.patch(worker, 'pick_press', mock.Mock(side_effect=RuntimeError('boom')))
 		self.patch(delivery, 'report_error', REAL_REPORT_ERROR)
 		failed = self.press(data)
