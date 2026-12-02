@@ -7,11 +7,12 @@ from lib import sharesight
 from lib import state
 
 FILE = 'finbot_watchlist.json'
+SHARED = {'mcp:feed': 'mcp:owner'} # a chat whose reports cover another's watchlist: the event feed's, the MCP chat's
 
 
 def tickers(chat):
-	"""A chat's watched tickers (by its key), in the order they were added."""
-	return state.load_for(chat, FILE, [])
+	"""A chat's watched tickers (by its key), in the order they were added: for a chat of SHARED, the other's."""
+	return state.load_for(SHARED.get(chat, chat), FILE, [])
 
 
 def watched(chat, typed):

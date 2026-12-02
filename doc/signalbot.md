@@ -35,7 +35,9 @@ Streamable HTTP at `http://MCP_BIND/mcp`:
   premarket, mid-session and at the close, posted as finbot finds them (below).
 
 A report that remembers what it has told a chat (trades, rating changes, record highs) remembers it once for every
-MCP client, as they share one chat: follow those with `/stockalerts`, not `/schedule`, so that every chat gets each.
+MCP client, as they share one chat: a `/schedule` of `/trades` in two groups posts a new trade only in the first whose
+schedule runs. Follow those with `/stockalerts` instead, which posts each to every chat that turned it on; the feed
+keeps its own record, so a `/schedule` of the same report takes nothing from it.
 
 Not yet on the MCP path: the Docker image's SDK; see `doc/signalbot-plan.md`.
 
@@ -50,8 +52,10 @@ mods), `/stockalerts` shows what is on, and a kind turns that kind off or on aga
 - The checks are the default jobs' times: trades every 20 minutes from Monday 9am to Saturday 3pm Sydney (only with
   Sharesight set up), rating changes and record highs Tuesday to Saturday at 9am Sydney, and the movers at the US
   premarket, the Australian and US mid-sessions, and the Australian, Hong Kong, UK and US closes. Set one to another
-  schedule as `.jobs add` takes one (`feed_rating=daily at 6am Sydney`), or `off`, and reload.
-- They run only where `MCP_BIND` is set, and cover the MCP chat's watchlist and the holdings.
+  schedule as `.jobs add` takes one (`feed_rating=daily at 6am Sydney`; without a zone, the `timezone` setting's), or
+  `off`, and reload.
+- They run only where `MCP_BIND` is set, and cover the MCP chat's watchlist and the holdings, keeping their own record
+  of what they found.
 - An item is news for a day (trades, ratings, records) or three hours (movers); the log keeps the newest 200, and
   `DATA_DIR/feed/` their charts.
 

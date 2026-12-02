@@ -13,7 +13,7 @@ from unittest import mock
 
 from tests.common import *
 from lib import catalog, feed, jobs, mcp_server, mcp_transport, state, when, worker
-from lib.reports import feed as checks, rating
+from lib.reports import feed as checks, rating, trades
 
 try:
 	import mcp # noqa: F401
@@ -323,6 +323,22 @@ class FeedLog(McpCase):
 		checks.run(None, check='trades')
 		self.assertEqual(len(self.items()), 5)
 
+	def test_the_feed_keeps_its_own_record(self):
+		"""The feed's checks tell a trade to the feed whatever a /schedule of /trades through the MCP tool told, and
+		the other way round: each keeps its own record; the feed covers the MCP chat's watchlist."""
+		watchlist.add(mcp_transport.McpBot().key, 'ZZZ')
+		self.assertEqual(watchlist.tickers(mcp_transport.FeedBot().key), ['ZZZ'])
+		posts, _ = mcp_server.run('trades', '', scheduled=True)
+		self.assertTrue(posts)
+		checks.run(None, check='trades')
+		self.assertEqual([item['kind'] for item in self.items()], ['trades'])
+		state.save(feed.LOG_FILE, {})
+		state.save(trades.STATE_FILE, {})
+		checks.run(None, check='trades')
+		posts, _ = mcp_server.run('trades', '', scheduled=True)
+		self.assertTrue(posts)
+		self.assertEqual(len(self.items()), 1)
+
 	def test_the_document(self):
 		"""The feed's JSON: an identity that lasts, its kinds in menu order, and each item's time and expiry: a day for
 		a trade, three hours for a mover."""
@@ -361,6 +377,9 @@ class FeedLog(McpCase):
 		by_key = {item.key: item for item in catalog.ITEMS}
 		for check, key in catalog_keys.items():
 			self.assertEqual(found[check].schedule.to_json(), by_key[key].schedule.to_json(), check)
+		self.settings(timezone='Asia/Tokyo', feed_milestone='weekdays at 9am')
+		found = {job.args[0]: job for job in jobs.system_jobs() if job.action == 'feed'}
+		self.assertEqual(found['milestone'].schedule.to_json()['zone'], 'Asia/Tokyo') # no zone named: the setting's
 		self.settings(feed_close_us='off', feed_rating='daily at 6am Sydney')
 		found = {job.args[0]: job for job in jobs.system_jobs() if job.action == 'feed'}
 		self.assertNotIn('close_us', found)

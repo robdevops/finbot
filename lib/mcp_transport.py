@@ -5,6 +5,7 @@ from lib import dialects
 from lib import transports
 
 OWNER = 'owner' # the MCP chat's id: its key is mcp:owner, whichever client calls
+FEED = 'feed' # the event feed's chat: its key is mcp:feed, its record its own, its watchlist the MCP chat's
 
 
 class McpBot(transports.Transport):
@@ -46,6 +47,12 @@ class McpBot(transports.Transport):
 
 
 class FeedBot(McpBot):
-	"""The MCP chat as an event feed check posts to it (lib/reports/feed.py): a scheduled run (a report keeps its
-	record, and posts nothing where it has nothing to show), what it posts kept (posts) for the item."""
+	"""The event feed's chat as a check posts to it (lib/reports/feed.py): a scheduled run (a report keeps its record,
+	and posts nothing where it has nothing to show), what it posts kept (posts) for the item. Its key is its own
+	(mcp:feed), so its record of what it told is its own, beside any MCP chat's /schedule of the same report; its
+	watchlist is the MCP chat's (watchlist.SHARED)."""
 	scheduled = True
+
+	def __init__(self, where=FEED, message=None, interaction='', pressed=False):
+		"""The feed's chat: nothing posted yet."""
+		super().__init__(where, message, interaction, pressed)

@@ -115,13 +115,14 @@ def system_jobs():
 
 
 def feed_jobs():
-	"""The event feed's checks (lib/feed.py), each on the schedule its feed_<check> setting holds, a zone named last:
-	none of one that is off, nor of trades where Sharesight is not set up."""
+	"""The event feed's checks (lib/feed.py), each on the schedule its feed_<check> setting holds, in the zone it names
+	last, else the timezone setting's (as .jobs add reads one): none of one that is off, nor of trades where
+	Sharesight is not set up."""
 	jobs = []
 	for check in feed.CHECKS:
 		value = getattr(config.settings, f'feed_{check}')
 		if value != 'off' and (check != 'trades' or sharesight.configured()):
-			jobs.append(make_job('feed', (check,), when.parse(value, 'UTC')))
+			jobs.append(make_job('feed', (check,), when.parse(value, config.settings.timezone)))
 	return jobs
 
 
