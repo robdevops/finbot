@@ -125,8 +125,9 @@ class Formatting(unittest.TestCase):
 
 	def test_a_command_as_a_network_types_it(self):
 		"""A command is /name where commands are slash commands alone (Discord, MCP), else .name."""
-		self.assertEqual([formats.command(net, 'watchlist') for net in (dialects.DISCORD, 'mcp:owner', dialects.TELEGRAM,
-			'slack:C1')], ['/watchlist', '/watchlist', '.watchlist', '.watchlist'])
+		networks = (dialects.DISCORD, 'mcp:owner', dialects.TELEGRAM, 'slack:C1')
+		self.assertEqual([formats.command(network, 'watchlist') for network in networks],
+			['/watchlist', '/watchlist', '.watchlist', '.watchlist'])
 
 	def test_signed_percent(self):
 		"""A signed percent: a plus for gains, thousands separators, and the decimals asked for."""
