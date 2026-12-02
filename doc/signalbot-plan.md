@@ -20,6 +20,10 @@
   not Signal) and keeps a schedule's last two pinned, unpinning older ones; and a catch-all for unknown `/words`, a
   plain server's direct chat command with `"fallback": true`, so `/AAPL 1y` runs as `/profile aapl 1y` (its call's
   `_meta` says so, and an empty answer leaves the word unknown). finbot's entry sets `fallback` on its profile command.
+- robdevops/signalbot#52 is merged as d8bd5d3: MCP answers to 8,000 characters (finbot's `MOST_TEXT`); Discord's long
+  replies as one message, its text then embeds below it, with `Caps.Fits`/`Net.Fits` saying exactly whether an answer
+  is one message (buttons only then); a plain server's press result may carry `_meta` `…/toast` (finbot's `press`
+  tool uses it); and `LINK_PREVIEWS`, off by default, for previews on Telegram, Discord and Slack.
 
 # Buttons: why a Signalbot change, and other MCP clients
 - **Signalbot's rerun buttons** are the only buttons a plain server has on `main` (ecobot's kind,
