@@ -23,7 +23,9 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   it and starts it as `compose.yaml` does; all except for pull requests that change only README.md, CLAUDE.md, `doc/*.md` or `img/*.png`
   (install, compile, tests and the build are skipped; the allowlist in `.github/workflows/ci.yml` must never include a
   path a test reads). This cloud environment cannot reach `deb.debian.org`, so only CI builds the image.
-- Production runs the Debian system packages; `requirements.txt` is for pip/uv users and CI. The libraries in `requirements-optional.txt` are each imported only
+- Production runs the Debian system packages; `requirements.txt` is for pip/uv users and CI. The MCP server's SDK and
+  uvicorn are in no Debian package: the Docker image installs them from pip, every library pinned with its hash in
+  `requirements-mcp.lock` (its mcp and uvicorn at `requirements-optional.txt`'s versions: a test checks). The libraries in `requirements-optional.txt` are each imported only
   inside the code of the mode that needs it, never at module load (a test starts finbot with them all blocked).
 - A new setting goes in three places: a `Settings` field with its default (`lib/config.py`; its type says how it is
   read), `defaults/settings.conf` (commented out at its default, `#key=value`: the template sets nothing, and finbot

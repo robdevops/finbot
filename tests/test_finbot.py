@@ -82,6 +82,17 @@ class Plumbing(FinbotCase):
 
 
 class Conventions(unittest.TestCase):
+	def test_the_docker_lock_pins_the_optional_versions(self):
+		"""The Docker image's MCP libraries (requirements-mcp.lock) are the versions requirements-optional.txt names,
+		every one with a hash, so the image runs what the tests run."""
+		pins = lambda text: dict(re.findall(r'^([A-Za-z0-9_.-]+)==([^\s#\\]+)', text, re.M))
+		lock = Path(ROOT, 'requirements-mcp.lock').read_text()
+		optional = pins(Path(ROOT, 'requirements-optional.txt').read_text())
+		for name in ('mcp', 'uvicorn'):
+			self.assertEqual(pins(lock)[name], optional[name], name)
+		for entry in re.split(r'\n(?=[A-Za-z])', lock.split('\n', 4)[-1].strip()):
+			self.assertIn('--hash=sha256:', entry, entry.split()[0])
+
 	def test_every_function_has_a_docstring(self):
 		"""Every function and method, in the tests too and nested ones included, says what it does."""
 		missing = []

@@ -93,8 +93,9 @@ jobs:
           for package in (lib, lib.reports):
               for module in pkgutil.iter_modules(package.__path__, package.__name__ + '.'):
                   importlib.import_module(module.name)
-          import nacl, waitress, websocket
-          from lib import config, render
+          import nacl, waitress, websocket, mcp, mcp_types, uvicorn
+          from lib import config, mcp_server, render
+          assert mcp_server.server() is not None, 'no MCP server' # the SDK from requirements-mcp.lock
           assert render._font_file(False) and render._font_file(True), 'no DejaVu Sans in the image'
           assert render.draw(render.Chart('bars', 'T', '', (('a', 1.0),))).read(4) == b'\x89PNG'
           assert config.git_version() == os.environ['FINBOT_COMMIT'][:7], config.git_version()
@@ -125,6 +126,29 @@ jobs:
           docker kill -s USR1 finbot
           wait_for 'cache: flushed'
           docker rm -f finbot
+      - if: steps.changes.outputs.docs_only != 'true'
+        name: The MCP server answers through the port compose.yaml publishes, with the token and only with it
+        run: |
+          data="$RUNNER_TEMP/finbot-mcp-data"
+          mkdir "$data" && sudo chown 10001:10001 "$data"
+          docker run -d --name finbot-mcp --init --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 400m --memory-swap 400m \
+            -e DATA_DIR=/data -e MCP_BIND=0.0.0.0:8770 -e AUTH_TOKENS=ci-token -p 127.0.0.1:8770:8770 \
+            -v "$data:/data" -v "$PWD/defaults/finbot.env:/run/finbot.env:ro" finbot
+          for _ in $(seq 60); do
+            docker logs finbot-mcp > "$RUNNER_TEMP/mcp-log" 2>&1
+            grep -q 'MCP: http://0.0.0.0:8770/mcp' "$RUNNER_TEMP/mcp-log" && break
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/mcp-log"
+          params='{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}'
+          body="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":$params}"
+          ask() { curl -s -o "$RUNNER_TEMP/mcp-out" -w '%{http_code}' -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' "$@" --data "$body" http://127.0.0.1:8770/mcp; }
+          test "$(ask -H 'Authorization: Bearer ci-token')" = 200
+          grep -q '"name":"finbot"' "$RUNNER_TEMP/mcp-out"
+          test "$(ask)" = 401
+          docker rm -f finbot-mcp
       - if: steps.changes.outputs.docs_only != 'true'
         name: A mistake in the startup env stops the container before the bot starts
         run: |

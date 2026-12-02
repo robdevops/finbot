@@ -39,8 +39,6 @@ MCP client, as they share one chat: a `/schedule` of `/trades` in two groups pos
 schedule runs. Follow those with `/stockalerts` instead, which posts each to every chat that turned it on; the feed
 keeps its own record, so a `/schedule` of the same report takes nothing from it.
 
-Not yet on the MCP path: the Docker image's SDK; see `doc/signalbot-plan.md`.
-
 ## The event feed
 
 finbot checks for events on its own timers, the `feed_*` settings (`doc/configuration.md`), and keeps what each check
@@ -61,7 +59,8 @@ mods), `/stockalerts` shows what is on, and a kind turns that kind off or on aga
 
 ## Setting it up
 
-1. Install the SDK where finbot runs, beside its Debian packages (it isn't packaged by Debian):
+1. In Docker, the image has the SDK already: follow [Docker](docker.md#signalbot-the-mcp-server) instead of steps 1 to
+   3. On a host, install the SDK where finbot runs, beside its Debian packages (it isn't packaged by Debian):
 
    ```
    python3 -m venv --system-site-packages /opt/finbot/venv

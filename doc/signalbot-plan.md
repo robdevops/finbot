@@ -192,7 +192,8 @@ Ground rules from the owner:
     table;
   - settings (the feed timers, `feed_*`): `Settings`, `defaults/settings.conf` and `doc/configuration.md`.
 - **Docs:** `doc/signalbot.md` (new), `doc/classes.md`, the README link. Docker installs the SDK from pip and
-  publishes the port.
+  publishes the port: **done** (`requirements-mcp.lock`, pinned with hashes; the port on the host's loopback,
+  `doc/docker.md`).
 
 ## Phases
 1. **Done (#44):** **Signalbot prerequisites**, once the branch is on `main`: scheduled flag and quiet runs, silent,
