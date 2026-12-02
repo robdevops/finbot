@@ -137,7 +137,7 @@ def press(data):
 		return [], False, ' '.join(map(str, e.lines))
 	except Exception as e:
 		delivery.report_error(e, dest, context=context)
-		return [], True, ''
+		return dest.posts, True, '' # its one line, as a command's failure
 	return dest.posts, False, ''
 
 

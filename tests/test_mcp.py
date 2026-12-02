@@ -131,7 +131,10 @@ class Buttons(McpCase):
 		for expired in (buttons.menu_button('Edit', 'edit', [0], 'a1b2').data, 'nonsense'):
 			self.assertEqual(self.press(expired).meta[mcp_server.TOAST], mcp_server.EXPIRED)
 		self.patch(worker, 'pick_press', mock.Mock(side_effect=RuntimeError('boom')))
-		self.assertTrue(self.press(data).is_error)
+		self.patch(delivery, 'report_error', REAL_REPORT_ERROR)
+		failed = self.press(data)
+		self.assertTrue(failed.is_error)
+		self.assertIn('boom', failed.content[0].text)
 
 	def test_no_buttons_no_meta(self):
 		"""An answer without buttons declares none."""

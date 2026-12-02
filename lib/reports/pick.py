@@ -8,6 +8,7 @@ import functools
 from lib import answer
 from lib import buttons
 from lib import config
+from lib import formats
 from lib import sharesight
 from lib import watchlist
 from lib.reports import holdings
@@ -40,7 +41,7 @@ def items(cmd, chat):
 	else:
 		found = sorted(sharesight.tickers() or watchlist.tickers(chat))
 	if not found:
-		raise answer.Answer("No tickers to pick from: .watchlist add SYMBOL adds one")
+		raise answer.Answer(f"No tickers to pick from: {formats.command(chat, 'watchlist')} add SYMBOL adds one")
 	return found[:MOST_ITEMS]
 
 def pack(numbers):

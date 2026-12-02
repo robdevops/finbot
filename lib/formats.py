@@ -42,6 +42,12 @@ TITLE_SHORTENINGS = [ # and these after the suffixes come off
 
 TRUST_WORDS = ('ETF', 'ETFs', 'Series', 'Trust', 'Fund', 'Funds', 'OFC', 'Exchange-Traded', 'Portfolios') # a trust's
 
+def command(network, name):
+	"""A command as a chat on network (a dialect, or a chat key's network) types it: /name where commands are slash
+	commands alone (Discord's, Signalbot's over MCP), else .name."""
+	return ('/' if str(network).split(':')[0] in ('discord', 'mcp') else '.') + name
+
+
 def fund_name(title):
 	"""A fund's own name, without its trust's before it: up to its brand again, where the trust's words come first
 	('Global X ETF Series OFC Global X China EV ETF': 'Global X China EV ETF'); an earlier ETF, with the trust's words

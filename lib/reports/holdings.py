@@ -110,8 +110,7 @@ def prepare_watchlist(service, chat, user, action=None, ticker=None, removing=()
 		links.stock_line(ticker, quote, service)
 		for ticker, quote in sorted(market_data.items(), key=lambda item: item[1]['profile_title'].lower())]
 	if not lines:
-		start = '/' if service in ('discord', 'mcp') else '.' # where commands are slash commands alone
-		return [f'Watchlist is empty. Try "{start}watchlist add SYMBOL" to create it']
+		return [f'Watchlist is empty. Try "{formats.command(service, "watchlist")} add SYMBOL" to create it']
 	return [f"Hi {user}, I'm currently tracking:" if user else "I'm currently tracking:"] + lines
 
 def watchlist_change(service, chat, user, action, ticker):
