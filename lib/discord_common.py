@@ -19,6 +19,7 @@ from lib import transports
 
 API = 'https://discord.com/api/v10'
 SUPPRESS_EMBEDS = 4 # message flag: no link previews
+SUPPRESS_NOTIFICATIONS = 4096 # message flag: silent, no push or desktop notification (as Telegram's posts are)
 NO_MENTIONS = {'parse': []} # text that looks like @everyone or a mention pings nobody
 GUILD, BOT_DM = 0, 1 # where a slash command may be used: in servers, and in a DM with the bot
 OPTION = 'arguments' # the name of a slash command's one option: its arguments as text
@@ -265,7 +266,8 @@ class DiscordBot(transports.Transport):
 
 	@staticmethod
 	def extras(buttons):
-		"""What a message carries besides its text: no link previews, no pings, and its buttons as components."""
+		"""What a message carries besides its text: no link previews, no pings, and its buttons as components; a new
+		message is silent besides (post)."""
 		extra = {'flags': SUPPRESS_EMBEDS, 'allowed_mentions': NO_MENTIONS}
 		if buttons:
 			extra['components'] = components(buttons)
@@ -282,14 +284,17 @@ class DiscordBot(transports.Transport):
 
 	def post(self, payload, photo=None):
 		"""Post one message, with a chart where photo (its PNG bytes) is given: a slash command's first replaces its
-		"thinking…" and the rest follow it up; otherwise it goes into the channel. Discord's message. Raises when it
-		fails; MaybeSent when a chart's post timed out."""
+		"thinking…" and the rest follow it up; otherwise it goes into the channel. A new message, the follow-ups' and
+		the channel's, is silent (SUPPRESS_NOTIFICATIONS), as Telegram's are: an edit, the "thinking…" replaced, can't
+		set that flag. Discord's message. Raises when it fails; MaybeSent when a chart's post timed out."""
 		if self.interaction and not self.answered:
 			method, path = 'PATCH', f'/webhooks/{self.interaction}/messages/@original'
 		elif self.interaction and not self.pressed:
 			method, path = 'POST', f'/webhooks/{self.interaction}'
 		else:
 			method, path = 'POST', f'/channels/{self.where}/messages'
+		if method == 'POST':
+			payload = {**payload, 'flags': payload.get('flags', 0) | SUPPRESS_NOTIFICATIONS}
 		try:
 			answer = call(method, path, **message_body(payload, photo))
 		except requests.exceptions.ReadTimeout as e:

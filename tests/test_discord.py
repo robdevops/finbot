@@ -189,8 +189,8 @@ class Sending(FinbotCase):
 		method, path, kwargs = self.calls[0]
 		self.assertEqual((method, path), ('POST', '/channels/77/messages'))
 		payload = kwargs['json']
-		self.assertEqual((payload['content'], payload['flags'], payload['allowed_mentions']), ('hello', 4,
-			{'parse': []}))
+		self.assertEqual((payload['content'], payload['flags'], payload['allowed_mentions']), ('hello', 4 | 4096,
+			{'parse': []})) # no previews, and silent
 		self.assertEqual([len(r['components']) for r in payload['components']], [5, 2, 5])
 		self.assertEqual([b['style'] for b in payload['components'][0]['components']], [1, 2, 2, 2, 2])
 		self.assertEqual(len(discord_common.components([[buttons.Button('x', 'y')] * 30])), 5)
@@ -210,13 +210,14 @@ class Sending(FinbotCase):
 
 	def test_a_slash_commands_answer_replaces_its_thinking_and_the_rest_follow_up(self):
 		"""A slash command's first message replaces Discord's "thinking…", through its interaction, and the rest
-		follow it up; there is no typing notice besides."""
+		follow it up, silent (an edit can't be); there is no typing notice besides."""
 		chat = discord_common.DiscordBot('77', interaction='42/tok')
 		self.assertFalse(chat.shows_typing)
 		with contextlib.redirect_stderr(io.StringIO()):
 			chat.text(['x' * 1500, 'y' * 1500])
 		self.assertEqual([(m, p) for m, p, _ in self.calls], [('PATCH', '/webhooks/42/tok/messages/@original'),
 			('POST', '/webhooks/42/tok')])
+		self.assertEqual([kwargs['json']['flags'] for _, _, kwargs in self.calls], [4, 4 | 4096]) # a follow-up silent
 		chat.typing_done()
 		self.assertEqual(len(self.calls), 2) # answered: nothing to delete
 
