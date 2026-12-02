@@ -660,7 +660,7 @@ class DiscordSending(FinbotCase):
 		self.assertEqual(url, 'https://discord.com/api/v10/channels/77/messages')
 		payload = json.loads(kwargs['data']['payload_json'])
 		self.assertEqual((payload['flags'], payload['allowed_mentions'], payload['attachments'][0]['filename']),
-			(4, {'parse': []}, 'chart.png'))
+			(4 | 4096, {'parse': []}, 'chart.png')) # no previews, and silent
 		self.assertTrue(payload['content'].startswith('**≥ 5% so far'), payload['content'][:60])
 		self.assertLessEqual(len(payload['content']), 2000)
 		name, image, kind = kwargs['files']['files[0]']
