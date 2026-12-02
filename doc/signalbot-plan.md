@@ -210,7 +210,8 @@ Ground rules from the owner:
    migration util (phase 6).
    - Milestone: the printed `/schedule` commands, entered in a group, post at New York's close through daylight
      saving.
-5. **Feed:** event log, kinds, feed DMs starting off.
+5. **Done in finbot: Feed:** event log (`lib/feed.py`, `finbot://feed`), kinds per session for movers
+   (`trades ratings records premarket midsession close`), checks on the `feed_*` timers, `/stockalerts`.
    - Milestone: a new Sharesight trade is posted once to each subscribed chat.
 6. **Extras:** pin, the `{years since}` placeholder, the RSS notifier in Signalbot (podcasts and any other feed),
    Signal's long-link lists, the `/AAPL` fallback, `/finhelp`, `/<command> help`.

@@ -3,6 +3,7 @@ HTTP app's checks (the token, the Host) through httpx's ASGI transport."""
 import asyncio
 import base64
 import dataclasses
+import datetime
 import json
 import os
 import stat
@@ -11,7 +12,8 @@ import unittest
 from unittest import mock
 
 from tests.common import *
-from lib import mcp_server, mcp_transport, state, worker
+from lib import catalog, feed, jobs, mcp_server, mcp_transport, state, when, worker
+from lib.reports import feed as checks, rating
 
 try:
 	import mcp # noqa: F401
@@ -156,7 +158,8 @@ class Tools(McpCase):
 				return (await client.list_tools()).tools
 		listed = {tool.name: tool for tool in asyncio.run(go())}
 		slashes = {slash.name for slash in worker.slash_commands()}
-		self.assertEqual(set(listed), slashes - {'jobs'} | {mcp_server.MODEL_TOOL, mcp_server.PRESS_TOOL})
+		self.assertEqual(set(listed), slashes - {'jobs'} | {mcp_server.MODEL_TOOL, mcp_server.PRESS_TOOL,
+			mcp_server.CHART_TOOL})
 		price = listed['price']
 		self.assertEqual(price.meta[mcp_server.VISIBILITY], ['bot'])
 		self.assertEqual(listed[mcp_server.PRESS_TOOL].meta[mcp_server.VISIBILITY], ['bot'])
@@ -297,6 +300,108 @@ class Tools(McpCase):
 		self.assertEqual(content[0].text, '\n\n'.join(f'chart {i}' for i in range(6)))
 
 
+class FeedLog(McpCase):
+	"""The event feed's log (lib/feed.py) and its checks (lib/reports/feed.py), which run on finbot's timers."""
+
+	def items(self):
+		"""The feed's items, as Signalbot reads them."""
+		return json.loads(feed.document())['items']
+
+	def test_each_check_appends_one_item_of_its_kind(self):
+		"""A check whose report finds something appends what it would post as one item of its kind, a mover's chart
+		with it; one with nothing to show appends nothing; a report with a record (trades) adds nothing it told."""
+		for check in ('trades', 'milestone', 'close_us', 'midsession_au', 'midsession_us'):
+			checks.run(None, check=check)
+		items = self.items()
+		self.assertEqual([item['kind'] for item in items], ['trades', 'records', 'close', 'midsession', 'midsession'])
+		self.assertEqual(len({item['id'] for item in items}), 5) # two checks of a kind at once: their own ids
+		self.assertTrue(items[0]['text'].startswith('💸 Rob [bought]'))
+		self.assertNotIn('chart', items[0])
+		self.assertEqual(items[2]['chart'], {'tool': mcp_server.CHART_TOOL, 'arguments': {'id': items[2]['id']}})
+		self.patch(rating, 'gather', lambda tickers: ({}, {}))
+		checks.run(None, check='rating')
+		checks.run(None, check='trades')
+		self.assertEqual(len(self.items()), 5)
+
+	def test_the_document(self):
+		"""The feed's JSON: an identity that lasts, its kinds in menu order, and each item's time and expiry: a day for
+		a trade, three hours for a mover."""
+		feed.append('trades', 'a trade')
+		feed.append('close', 'a mover')
+		data = json.loads(feed.document())
+		self.assertEqual(data['identity'], json.loads(feed.document())['identity'])
+		self.assertEqual([kind['kind'] for kind in data['kinds']], ['trades', 'ratings', 'records', 'premarket',
+			'midsession', 'close'])
+		for item, hours in zip(data['items'], (24, 3)):
+			self.assertEqual(feed.parse(item['expires']) - feed.parse(item['time']), datetime.timedelta(hours=hours))
+
+	def test_the_log_is_trimmed(self):
+		"""The newest MOST_ITEMS are kept, none expired more than a week ago, and a chart goes with its item."""
+		old = feed.now() - datetime.timedelta(days=9)
+		self.patch(feed, 'now', lambda: old)
+		gone = feed.append('close', 'last week', b'png')
+		self.patch(feed, 'now', lambda: old + datetime.timedelta(days=9))
+		self.patch(feed, 'MOST_ITEMS', 3)
+		for i in range(4):
+			feed.append('trades', f'trade {i}')
+		self.assertEqual([item['text'] for item in self.items()], ['trade 1', 'trade 2', 'trade 3'])
+		self.assertFalse(os.path.exists(feed.chart_path(gone['id'])))
+
+	def test_feed_jobs_follow_their_settings(self):
+		"""The checks are system jobs only with MCP_BIND set, each on its feed_* setting's schedule (its default the
+		default job's), none where it is off, nor trades without Sharesight; a value that is no schedule is an
+		error."""
+		self.assertEqual([job for job in jobs.system_jobs() if job.action == 'feed'], [])
+		self.env(MCP_BIND='127.0.0.1:8770')
+		found = {job.args[0]: job for job in jobs.system_jobs() if job.action == 'feed'}
+		self.assertEqual(set(found), set(checks.CHECKS))
+		catalog_keys = {'trades': 'trades', 'rating': 'rating', 'milestone': 'milestone',
+			'premarket_us': 'price-premarket-us', **{c: 'price-' + c.replace('_', '-') for c in checks.CHECKS
+			if c.startswith(('midsession', 'close'))}}
+		by_key = {item.key: item for item in catalog.ITEMS}
+		for check, key in catalog_keys.items():
+			self.assertEqual(found[check].schedule.to_json(), by_key[key].schedule.to_json(), check)
+		self.settings(feed_close_us='off', feed_rating='daily at 6am Sydney')
+		found = {job.args[0]: job for job in jobs.system_jobs() if job.action == 'feed'}
+		self.assertNotIn('close_us', found)
+		self.assertEqual(found['rating'].schedule.to_json(), when.parse('daily at 6am Sydney', 'UTC').to_json())
+		self.patch(sharesight, 'configured', lambda: False)
+		self.assertNotIn('trades', {job.args[0] for job in jobs.system_jobs() if job.action == 'feed'})
+		with self.assertRaises(config.ConfigError):
+			config.setting_values({'feed_trades': 'whenever'})
+
+
+@unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
+class FeedResource(McpCase):
+	"""The event feed over MCP: finbot://feed, and an item's chart."""
+
+	def session(self, work):
+		"""Run work(client) in a client session, in memory: its result."""
+		from mcp import Client
+
+		async def go():
+			"""Connect and work."""
+			async with Client(mcp_server.server()) as client:
+				return await work(client)
+		return asyncio.run(go())
+
+	def test_the_resource_and_a_chart(self):
+		"""finbot://feed is listed and reads as the log's JSON; feed_chart gives an item's PNG, and an error for an
+		item with none."""
+		with_chart = feed.append('close', 'a mover', b'\x89PNG fake')
+		plain = feed.append('trades', 'a trade')
+		listed = self.session(lambda client: client.list_resources())
+		self.assertEqual([str(resource.uri) for resource in listed.resources], [mcp_server.FEED_URI])
+		read = self.session(lambda client: client.read_resource(mcp_server.FEED_URI))
+		self.assertEqual([item['id'] for item in json.loads(read.contents[0].text)['items']],
+			[with_chart['id'], plain['id']])
+		got = self.session(lambda client: client.call_tool(mcp_server.CHART_TOOL, {'id': with_chart['id']}))
+		self.assertEqual(base64.b64decode(got.content[0].data), b'\x89PNG fake')
+		for missing in (plain['id'], '../../etc/passwd'):
+			answer = self.session(lambda client: client.call_tool(mcp_server.CHART_TOOL, {'id': missing}))
+			self.assertTrue(answer.is_error)
+
+
 @unittest.skipUnless(SDK, 'the MCP SDK is not installed (requirements-optional.txt)')
 class Http(FinbotCase):
 	"""The HTTP app's checks: the bearer token and the Host."""
@@ -399,13 +504,15 @@ class SignalbotEntry(FinbotCase):
 		import signalbot_config
 		server = signalbot_config.entry('http://h:1/mcp', 'finbot', 'TOKEN')['finbot']
 		commands = server['chat_commands']
-		tools = {name for name, *_ in mcp_server.tools()} - {mcp_server.MODEL_TOOL, mcp_server.PRESS_TOOL}
+		tools = {name for name, *_ in mcp_server.tools()} - {mcp_server.MODEL_TOOL, mcp_server.PRESS_TOOL,
+			mcp_server.CHART_TOOL}
 		self.assertEqual({c['tool'] for c in commands.values()}, tools)
 		self.assertNotIn('jobs', commands)
 		self.assertEqual(commands['finhelp']['tool'], 'help')
 		premarket = commands['premarket']
 		self.assertEqual((premarket['tool'], premarket['args']), ('movers', {'command': 'premarket'}))
 		self.assertTrue(commands['stock']['fallback'])
+		self.assertEqual(server['feed'], {'resource': 'finbot://feed', 'command': 'stockalerts'})
 		self.assertEqual(commands['stock']['aliases'], ['profile'])
 		self.assertEqual(commands['watchlist']['allowed'], 'admins, mods')
 		self.settings(admin_only=('ratio',))

@@ -31,12 +31,29 @@ Streamable HTTP at `http://MCP_BIND/mcp`:
 - **One watchlist:** every MCP client shares one watchlist (the chat key `mcp:owner`), which `/watchlist add|del`
   changes and every report covers with the holdings. finbot's own chats keep their own lists.
 
-A report that remembers what it has told a chat (trades, rating changes, record highs) remembers it once for every
-MCP client, as they share one chat: scheduled in two groups, a new trade is posted only in the first whose schedule
-runs. Schedule each in one chat; they move to finbot's event feed, which Signalbot posts to every subscribed chat.
+- **The event feed:** new Sharesight trades, analysts' rating changes, record highs and lows, and the movers
+  premarket, mid-session and at the close, posted as finbot finds them (below).
 
-Not yet on the MCP path: the event feed (trades,
-ratings, milestones and movers posted as they happen) and the Docker image's SDK; see `doc/signalbot-plan.md`.
+A report that remembers what it has told a chat (trades, rating changes, record highs) remembers it once for every
+MCP client, as they share one chat: follow those with `/stockalerts`, not `/schedule`, so that every chat gets each.
+
+Not yet on the MCP path: the Docker image's SDK; see `doc/signalbot-plan.md`.
+
+## The event feed
+
+finbot checks for events on its own timers, the `feed_*` settings (`doc/configuration.md`), and keeps what each check
+finds as an item of the resource `finbot://feed`, which Signalbot reads every 30 seconds and posts, once each, to the
+chats that turned it on (Signalbot's `docs/FEEDS.md`). In a chat, `/stockalerts on` turns it on (a group's admins and
+mods), `/stockalerts` shows what is on, and a kind turns that kind off or on again: `trades`, `ratings`, `records`
+(record highs and lows), `premarket`, `midsession` and `close` (the movers). A mover comes with its bars chart.
+
+- The checks are the default jobs' times: trades every 20 minutes from Monday 9am to Saturday 3pm Sydney (only with
+  Sharesight set up), rating changes and record highs Tuesday to Saturday at 9am Sydney, and the movers at the US
+  premarket, the Australian and US mid-sessions, and the Australian, Hong Kong, UK and US closes. Set one to another
+  schedule as `.jobs add` takes one (`feed_rating=daily at 6am Sydney`), or `off`, and reload.
+- They run only where `MCP_BIND` is set, and cover the MCP chat's watchlist and the holdings.
+- An item is news for a day (trades, ratings, records) or three hours (movers); the log keeps the newest 200, and
+  `DATA_DIR/feed/` their charts.
 
 ## Setting it up
 

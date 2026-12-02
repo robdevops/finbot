@@ -43,3 +43,9 @@ class McpBot(transports.Transport):
 	def replace_chart(self, message, photo, caption, buttons):
 		"""Keep a press's edit of the chart message pressed, to a chart, as a post (the press's answer)."""
 		self.post_chart(photo, caption, buttons)
+
+
+class FeedBot(McpBot):
+	"""The MCP chat as an event feed check posts to it (lib/reports/feed.py): a scheduled run (a report keeps its
+	record, and posts nothing where it has nothing to show), what it posts kept (posts) for the item."""
+	scheduled = True

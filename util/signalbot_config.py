@@ -14,7 +14,8 @@ keeps in DATA_DIR/finbot_mcp_token), so the token is never in the file. The entr
     "command" fixed, and the plain other names as aliases (/compare, /history, /profile);
   - /stock the fallback for any /word no command takes (/AAPL), /watchlist allowed to admins and mods;
   - silent answers, link texts alone on Signal in a list of links, a minute for each command, and the model offered
-    followed_stocks alone."""
+    followed_stocks alone;
+  - the event feed (finbot://feed), followed with /stockalerts."""
 import argparse
 import json
 import sys
@@ -32,6 +33,7 @@ AS_NAMED = {'movers': ('premarket', 'postmarket', 'session'), 'earnings': ('divi
 FALLBACK = 'stock' # /AAPL
 ALLOWED = {'watchlist': 'admins, mods'}
 TIMEOUT = '1m'
+FEED_COMMAND = 'stockalerts' # the chat command of finbot's event feed (another server's may be /alerts)
 
 
 def help_text(slash, shown):
@@ -63,7 +65,8 @@ def entry(url, name, token_env):
 				if 'allowed' in command:
 					commands[named]['allowed'] = command['allowed']
 	return {name: {'url': url, 'name': name, 'headers': {'Authorization': f"Bearer ${{{token_env}}}"},
-		'silent': True, 'link_texts': True, 'allowed_tools': [mcp_server.MODEL_TOOL], 'chat_commands': commands}}
+		'silent': True, 'link_texts': True, 'allowed_tools': [mcp_server.MODEL_TOOL], 'chat_commands': commands,
+		'feed': {'resource': mcp_server.FEED_URI, 'command': FEED_COMMAND}}}
 
 
 def main(argv=None):

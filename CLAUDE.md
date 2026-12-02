@@ -102,7 +102,11 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   are kept as posts; what it can't do a toast); the model's `followed_stocks`; `_meta`'s
   scheduled (nothing to show answers nothing) and fallback (Signalbot's /AAPL: only a report is answered); the bearer
   token (`AUTH_TOKENS`, or `TOKEN_FILE` in DATA_DIR) and the Host (`MCP_ALLOWED_HOSTS`). The SDK and uvicorn are
-  imported inside its functions only. `util/signalbot_config.py` prints Signalbot's entry for it.
+  imported inside its functions only. `util/signalbot_config.py` prints Signalbot's entry for it. The event feed:
+  `lib/feed.py`, a log (`finbot_feed.json`, its charts in `DATA_DIR/feed`) served as the resource `finbot://feed`, its
+  charts by the `feed_chart` tool; its checks, `lib/reports/feed.py`, system jobs where `MCP_BIND` is set
+  (`jobs.feed_jobs`, each on its `feed_*` setting), run an event report into a `FeedBot` (`lib/mcp_transport.py`) and
+  append what it posts as one item.
 - `lib/reports/`: what finbot says. Scheduled (each has `run(chat, **kwargs)`, which posts to the chat, a command's or
   a job's (a system job's takes none); one whose job takes arguments has `job(argv)`, their parser, and `ARGUMENTS`,
   what `.jobs add` lists, and one without takes none (`jobs.job_args`, `jobs.takes`; `reports.optional_days` for a

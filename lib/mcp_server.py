@@ -15,6 +15,8 @@ need them, so finbot starts without them where MCP_BIND is unset.
     what the message pressed shows now (the press's edit, with its own buttons), which Signalbot edits it to; one that
     can't be done (a ninth ticker, too few prices for a period) is a toast (VENDOR "toast"), the message left as it
     is; a button it doesn't answer (the .jobs menu's, an old one's) does nothing.
+  - **The event feed** (FEED_URI, finbot://feed, a resource): lib/feed.py's log, which Signalbot reads and posts to
+    the chats that follow it (/stockalerts); an item's chart is CHART_TOOL's, for the bot alone.
   - **followed_stocks** (MODEL_TOOL), the model's one tool: the watchlist and the Sharesight holdings, as JSON, read
     only.
   - **_meta**: a call whose _meta has VENDOR "scheduled" is a schedule's (Signalbot's /schedule): a report with nothing
@@ -37,6 +39,7 @@ from lib import answer
 from lib import buttons
 from lib import config
 from lib import delivery
+from lib import feed
 from lib import inbound
 from lib import log
 from lib import mcp_transport
@@ -54,6 +57,8 @@ MOST_BUTTONS = 5 # rows of an answer's buttons, and buttons in a row: Signalbot'
 MOST_LABEL = 32 # characters of a button's label, as Signalbot shows one
 FOR_THE_BOT = {VISIBILITY: ['bot'], 'ui': {'visibility': ['app']}} # a tool for the bot alone, never its model
 MODEL_TOOL = 'followed_stocks' # the model's one tool, read only (the command /watchlist is another tool)
+CHART_TOOL = 'feed_chart' # an event feed item's chart, for the bot alone (lib/feed.py)
+FEED_URI = 'finbot://feed' # the event feed, as a resource
 LEFT_OUT = ('jobs',) # slash commands with no tool: Signalbot's /schedule runs reports on the MCP path
 TOKEN_FILE = 'finbot_mcp_token' # in DATA_DIR: the token made when AUTH_TOKENS is unset
 MOST_IMAGES = 4 # charts in one answer, as Signalbot posts them
@@ -80,6 +85,9 @@ def tools():
 	out.append((PRESS_TOOL, "A button pressed under one of finbot's answers: what the message shows now.",
 		{'type': 'object', 'properties': {'press': {'type': 'string', 'description': "the button's data"}},
 		'required': ['press']}, FOR_THE_BOT, False))
+	out.append((CHART_TOOL, "An item's chart in finbot's event feed (finbot://feed): its PNG.",
+		{'type': 'object', 'properties': {'id': {'type': 'string', 'description': "the item's id"}},
+		'required': ['id']}, FOR_THE_BOT, True))
 	out.append((MODEL_TOOL, "The stocks finbot follows: its watchlist, and the holdings of the Sharesight portfolios, "
 		"as JSON {watchlist: [tickers], followed: [tickers]}. Read only.", {'type': 'object', 'properties': {}},
 		None, True))
@@ -205,6 +213,12 @@ def server():
 			data = await anyio.to_thread.run_sync(followed)
 			return types.CallToolResult(content=[types.TextContent(text=json.dumps(data))])
 		arguments = params.arguments or {}
+		if params.name == CHART_TOOL:
+			if not (png := await anyio.to_thread.run_sync(lambda: feed.chart(arguments.get('id')))):
+				return types.CallToolResult(content=[types.TextContent(text='No such item, or no chart.')],
+					is_error=True)
+			return types.CallToolResult(content=[types.ImageContent(data=base64.b64encode(png).decode('ascii'),
+				mime_type='image/png')])
 		if params.name == PRESS_TOOL:
 			if not isinstance(data := arguments.get('press'), str):
 				return types.CallToolResult(content=[types.TextContent(text='"press" is the button\'s data.')],
@@ -219,9 +233,24 @@ def server():
 			bool(meta.get(SCHEDULED)), bool(meta.get(FALLBACK)), name))
 		return result(posts, failed)
 
+	async def list_resources(ctx, params):
+		"""The resources: the event feed."""
+		return types.ListResourcesResult(resources=[types.Resource(name='feed', title="finbot's event feed",
+			uri=FEED_URI, mime_type='application/json', description="New trades, rating changes, record highs and lows"
+			" and movers, as Signalbot's feeds take them (/stockalerts).")])
+
+	async def read_resource(ctx, params):
+		"""A resource's contents: the event feed's JSON (feed.document)."""
+		if str(params.uri) != FEED_URI:
+			raise ValueError(f'No resource {params.uri}: the one resource is {FEED_URI}.')
+		text = await anyio.to_thread.run_sync(feed.document)
+		return types.ReadResourceResult(contents=[types.TextResourceContents(uri=FEED_URI, mime_type='application/json',
+			text=text)])
+
 	return Server(NAME, version=version(), title="finbot", instructions=INSTRUCTIONS,
 		get_tool_input_schema=lambda name: entries[name][1] if name in entries else None,
-		on_list_tools=list_tools, on_call_tool=call_tool)
+		on_list_tools=list_tools, on_call_tool=call_tool, on_list_resources=list_resources,
+		on_read_resource=read_resource)
 
 
 def version():
