@@ -572,9 +572,26 @@ class Migrate(FinbotCase):
 		_, in_dm, in_chat = self.plan('telegram:-1001234', record)
 		self.assertEqual(in_dm, ['/schedule "/price AAPL 1y" 2026-12-07 08:00 [Australia/Sydney] every mon'
 			' <group name>', '/schedule "Coffee {years since 2020-03-01}" 2026-12-03 13:00 [Australia/Sydney] every 60'
-			' minutes on weekdays <group name>  # note: Signalbot has no hours of a day for a repeat: this runs all'
-			' day'])
+			' minutes on weekdays <group name>',
+			'# note: Signalbot has no hours of a day for a repeat: this runs all day'])
 		self.assertEqual(in_chat, ['/rss add https://example.com/feed.xml'])
+
+	def test_commands_by_the_name_that_says_what_they_do(self):
+		"""A command a job ran by a name that says what it does keeps it (/buy, /peg), another name is its tool's
+		(/buysell for buy&sell); a performance with no period gets the past_days setting's, movers ytd stays ytd."""
+		weekly = when.parse('weekly', 'UTC')
+		for action, args, text in (('buy', (), '/buy'), ('peg', (), '/peg'), ('buy&sell', (), '/buysell'),
+				('compare', ('AAPL',), '/price AAPL'), ('performance', (), '/performance 28d'),
+				('movers', ('ytd',), '/movers top ytd')):
+			self.assertEqual(self.tool.command_of(jobs.make_job(action, args, weekly))[0], text, action)
+
+	def test_schedules_signalbot_runs_otherwise(self):
+		"""A span past Sunday keeps its days (sun-fri); a monthly job on day 31, and a repeat that doesn't divide a
+		day, say how Signalbot runs them."""
+		span = when.Schedule.from_json({'span': ['sun 18:00', 'fri 17:00'], 'every': 60, 'zone': 'UTC'})
+		self.assertEqual(self.tool.repeat_of(span)[0], 'every 60 minutes on sun-fri')
+		self.assertIn('last day', self.tool.repeat_of(when.Schedule.from_json({'days': {'day': 31}, 'at': '09:00'}))[1])
+		self.assertIn('first run', self.tool.repeat_of(when.Schedule.from_json({'every': 100}))[1])
 
 	def test_names(self):
 		"""A direct message's lines name no group; a group's name is asked of its network, <group name> where it

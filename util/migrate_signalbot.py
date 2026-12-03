@@ -63,29 +63,43 @@ def kind_of(job):
 def command_of(job):
 	"""What a job on a clock runs, as typed in Signalbot: ('/command words', pinned), or the text of a reminder; None
 	for a job with no such form (a podcast, an event report, an action no chat command runs)."""
-	if job.action == 'performance':
-		return ' '.join(['/performance', *job.args]), False
+	if job.action == 'performance': # without a period, the past_days setting's, as its job ran
+		return ' '.join(['/performance', *(job.args or [f'{config.settings.past_days}d'])]), False
 	if job.action == 'movers':
 		mode, days = job.kwargs.get('mode'), job.kwargs.get('days')
 		if mode == 'interday':
 			return '/movers', False
-		return (f'/movers top {days}d', False) if mode == 'period' and days else None
+		if mode == 'period' and days:
+			period = job.args[0] if job.args and not job.args[0].isdigit() else f'{days}d' # ytd stays ytd
+			return f'/movers top {period}', False
+		return None
 	if job.action in ('earnings', 'shorts'):
 		return f'/{job.action}', job.action in PINNED
 	if job.action == 'message':
 		return '\n'.join(job.args), False
 	if hasattr(job.module, 'listed'): # a command of .help (worker.CommandJob), by the name it is stored under
-		tool = next((slash.name for slash in worker.slash_commands() if job.action in mcp_server.names_of(slash.name)),
-			None)
-		if tool and tool not in mcp_server.LEFT_OUT:
-			return ' '.join([f'/{signalbot_config.RENAMED.get(tool, tool)}', *job.args]), False
+		return command_named(job.action, job.args)
 	return None
 
 
-def day_set(days):
-	"""A set of days as Signalbot takes them: sat, tue-sat (a run of three or more), mon,wed."""
-	order = sorted(days, key=when.DAYS.index)
-	run = [when.DAYS.index(day) for day in order]
+def command_named(name, words):
+	"""A command of .help by a name it goes by, with its words, as Signalbot's entry types it
+	(util/signalbot_config.py): under a name its chat commands keep (/buy, /peg: AS_NAMED, which say what it does),
+	else its tool's (/buysell for buy&sell; /finhelp for help): ('/command words', False); None for one with no tool."""
+	command, _ = worker.read(f'.{name}', '')
+	tool = next((slash.name for slash in worker.slash_commands() if command and command is
+		worker.read(f'/{slash.name}', '')[0]), None)
+	if not tool or tool in mcp_server.LEFT_OUT:
+		return None
+	shown = name if name in signalbot_config.AS_NAMED.get(tool, ()) else signalbot_config.RENAMED.get(tool, tool)
+	return ' '.join([f'/{shown}', *words]), False
+
+
+def day_set(days, start=0):
+	"""A set of days as Signalbot takes them: sat, tue-sat or sun-fri (a run of three or more, the week starting on
+	start, a day's number), mon,wed."""
+	order = sorted(days, key=lambda day: (when.DAYS.index(day) - start) % 7)
+	run = [(when.DAYS.index(day) - start) % 7 for day in order]
 	if len(order) >= 3 and run == list(range(run[0], run[0] + len(run))):
 		return f'{order[0]}-{order[-1]}'
 	return ','.join(order)
@@ -97,17 +111,20 @@ def repeat_of(schedule):
 	days = schedule.days
 	if schedule.span or schedule.every:
 		on = {'daily': '', 'weekdays': ' on weekdays'}.get(days, None) if isinstance(days, str) else None
-		if schedule.span:
-			first, last = (when.DAYS[minute // when.DAY_MINUTES] for minute in schedule.span)
-			span = when.DAYS[when.DAYS.index(first):when.DAYS.index(last) + 1] or when.DAYS
-			on = f' on {day_set(span)}'
+		if schedule.span: # the days it runs on, a span past Sunday too (sun-fri)
+			first, last = (minute // when.DAY_MINUTES for minute in schedule.span)
+			span = [when.DAYS[(first + i) % 7] for i in range((last - first) % 7 + 1)]
+			on = f' on {day_set(span, first)}'
 		elif isinstance(days, tuple):
 			on = f' on {day_set(days)}'
 		if on is None:
 			return None
 		windowed = schedule.span or schedule.start is not None or schedule.end is not None
-		return (f'every {schedule.every} minutes{on}',
-			'Signalbot has no hours of a day for a repeat: this runs all day' if windowed else '')
+		note = 'Signalbot has no hours of a day for a repeat: this runs all day' if windowed else ''
+		if when.DAY_MINUTES % schedule.every:
+			note = '; '.join(filter(None, [note, f"finbot starts counting {schedule.every} minutes at each midnight;"
+				" Signalbot counts on from the first run, so its times move from day to day"]))
+		return f'every {schedule.every} minutes{on}', note
 	if days == 'daily':
 		return 'every day', ''
 	if days == 'weekdays':
@@ -118,10 +135,12 @@ def repeat_of(schedule):
 		return '', ''
 	months = sorted(days.get('months') or ())
 	gaps = {(b - a) % 12 for a, b in zip(months, months[1:] + months[:1])}
+	late = (f"finbot skips a month without a day {days['day']}; Signalbot runs on its last day"
+		if days.get('day', 0) > 28 and len(months) != 1 else '')
 	if not months:
-		return 'every month', ''
+		return 'every month', late
 	return {1: 'every year'}.get(len(months)) or {frozenset({3}): 'every quarter',
-		frozenset({6}): 'every 6 months'}.get(frozenset(gaps)), ''
+		frozenset({6}): 'every 6 months'}.get(frozenset(gaps)), late
 
 
 def when_of(schedule, now):
@@ -207,8 +226,9 @@ def plan(chat, record, now, offline=False):
 		if moment is None:
 			in_dm.append(f'# not carried over: {job.name}: {note}')
 			continue
-		line = f'/schedule "{text}" {moment}' + (' pin' if pinned else '') + (f' {name}' if name else '')
-		in_dm.append(line + (f'  # note: {note}' if note else ''))
+		in_dm.append(f'/schedule "{text}" {moment}' + (' pin' if pinned else '') + (f' {name}' if name else ''))
+		if note: # a line of its own, not to be typed: on the command's line, Signalbot would take it for the group
+			in_dm.append(f'# note: {note}')
 	if kinds:
 		in_chat[:0] = ['/stockalerts on'] + [f'/stockalerts {kind}' for kind in FEED_KINDS if kind not in kinds]
 	heading = f'{chat}' + (' (a direct message)' if direct else f' "{name}"')

@@ -113,11 +113,14 @@ util/migrate_signalbot.py --apply    # make them
 - **In the chat itself:** `/stockalerts on` where the chat had event reports on (trades, rating changes, record highs,
   the movers premarket, mid-session and at the close: the event feed now), and a kind turned off again for one it had
   off; `/rss add` for a podcast it followed.
-- **Not carried over, with a note:** a schedule Signalbot has no words for, and a one-off gone by. A repeat within
-  hours of a day (`every hour from 9am to 5pm`) runs all day in Signalbot, which has no hours for a repeat: its line
-  says so.
+- **Not carried over, with a note:** a schedule Signalbot has no words for, and a one-off gone by. A `# note:` line
+  under a command says where Signalbot runs it otherwise: a repeat within hours of a day (`every hour from 9am to
+  5pm`) runs all day, Signalbot having no hours for a repeat; a monthly job on day 29 to 31 runs on a shorter month's
+  last day; a repeat of minutes that doesn't divide a day moves from day to day. Type the command line alone.
 - **`--apply`:** merges every chat's watchlist into the MCP chat's, and seeds the event feed's records from every
-  chat's, so its first checks post nothing a chat was told already. A second run has nothing to do; finbot's own
+  chat's, so its first checks post nothing a chat was told already. Run it with finbot stopped: both write the same
+  state files. Where chats knew different ratings of a stock, the feed takes the first chat's, and may post a change
+  some chat was told already, once. A second run has nothing to do; finbot's own
   chats keep their jobs and records until their network moves. `--chat KEY` prints one chat alone.
 
 ## The log
