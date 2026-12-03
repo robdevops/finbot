@@ -592,6 +592,12 @@ class Migrate(FinbotCase):
 		self.assertEqual(self.tool.repeat_of(span)[0], 'every 60 minutes on sun-fri')
 		self.assertIn('last day', self.tool.repeat_of(when.Schedule.from_json({'days': {'day': 31}, 'at': '09:00'}))[1])
 		self.assertIn('first run', self.tool.repeat_of(when.Schedule.from_json({'every': 100}))[1])
+		week = when.Schedule.from_json({'span': ['mon 18:00', 'mon 08:00'], 'every': 60, 'zone': 'UTC'})
+		self.assertEqual(self.tool.repeat_of(week)[0], 'every 60 minutes') # the whole week
+		quarterly = when.Schedule.from_json({'days': {'day': 30, 'months': [3, 6, 9, 12]}, 'at': '09:00'})
+		self.assertEqual(self.tool.repeat_of(quarterly), ('every quarter', '')) # every one of them has a 30th
+		leap = when.Schedule.from_json({'days': {'day': 29, 'months': [2]}, 'at': '09:00'})
+		self.assertIn('last day', self.tool.repeat_of(leap)[1])
 
 	def test_names(self):
 		"""A direct message's lines name no group; a group's name is asked of its network, <group name> where it

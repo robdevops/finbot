@@ -95,6 +95,11 @@ def command_named(name, words):
 	return ' '.join([f'/{shown}', *words]), False
 
 
+def order_note(name):
+	"""What a command's other name did that Signalbot's doesn't: buy&sell's sell-first names (sellbuy, sell&buy)."""
+	return 'Signalbot lists the buys first' if name.startswith('sell') and 'buy' in name else ''
+
+
 def day_set(days, start=0):
 	"""A set of days as Signalbot takes them: sat, tue-sat or sun-fri (a run of three or more, the week starting on
 	start, a day's number), mon,wed."""
@@ -112,9 +117,11 @@ def repeat_of(schedule):
 	if schedule.span or schedule.every:
 		on = {'daily': '', 'weekdays': ' on weekdays'}.get(days, None) if isinstance(days, str) else None
 		if schedule.span: # the days it runs on, a span past Sunday too (sun-fri)
-			first, last = (minute // when.DAY_MINUTES for minute in schedule.span)
-			span = [when.DAYS[(first + i) % 7] for i in range((last - first) % 7 + 1)]
-			on = f' on {day_set(span, first)}'
+			start, end = schedule.span
+			first, last = start // when.DAY_MINUTES, end // when.DAY_MINUTES
+			days_run = 7 if end <= start and first == last else (last - first) % 7 + 1 # mon 6pm to mon 8am: all week
+			span = [when.DAYS[(first + i) % 7] for i in range(days_run)]
+			on = f' on {day_set(span, first)}' if days_run < 7 else ''
 		elif isinstance(days, tuple):
 			on = f' on {day_set(days)}'
 		if on is None:
@@ -135,8 +142,9 @@ def repeat_of(schedule):
 		return '', ''
 	months = sorted(days.get('months') or ())
 	gaps = {(b - a) % 12 for a, b in zip(months, months[1:] + months[:1])}
-	late = (f"finbot skips a month without a day {days['day']}; Signalbot runs on its last day"
-		if days.get('day', 0) > 28 and len(months) != 1 else '')
+	shortest = {2: 28, 4: 30, 6: 30, 9: 30, 11: 30} # the days a month has at least: February's 29 only in a leap year
+	short = [month for month in (months or range(1, 13)) if days.get('day', 0) > shortest.get(month, 31)]
+	late = f"finbot skips a month without a day {days['day']}; Signalbot runs on its last day" if short else ''
 	if not months:
 		return 'every month', late
 	return {1: 'every year'}.get(len(months)) or {frozenset({3}): 'every quarter',
@@ -223,6 +231,7 @@ def plan(chat, record, now, offline=False):
 			continue
 		text, pinned = command
 		moment, note = when_of(job.schedule, now)
+		note = '; '.join(filter(None, [note, order_note(job.action)]))
 		if moment is None:
 			in_dm.append(f'# not carried over: {job.name}: {note}')
 			continue
