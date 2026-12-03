@@ -96,6 +96,30 @@ Reports on a schedule are Signalbot's `/schedule`: for example
 `/schedule "/movers close" 2030-01-05 16:30 [New York] every weekday`, or `/schedule "/earnings" 2030-02-01 09:00
 every month pin` for a pinned monthly earnings report.
 
+## Moving a chat to Signalbot
+
+`util/migrate_signalbot.py` prints, for each chat finbot has jobs for, what to type in Signalbot for the same: every
+job that is on, its default jobs as well as those it added.
+
+```
+util/migrate_signalbot.py            # what to type in each chat, and the state changes it would make
+util/migrate_signalbot.py --apply    # make them
+```
+
+- **In your DM with the bot:** a `/schedule` line for each report on a clock (performance, the top movers over a
+  period, earnings, pinned as finbot pins it, shorts, the reminders) and each command a job ran, naming the group as
+  Signalbot names it (Telegram's title, Slack's `#channel`, Discord's `#channel (server)`), asked of its network with
+  finbot.env's tokens; `<group name>` where it can't be had, or with `--offline`. Each first run is the job's next.
+- **In the chat itself:** `/stockalerts on` where the chat had event reports on (trades, rating changes, record highs,
+  the movers premarket, mid-session and at the close: the event feed now), and a kind turned off again for one it had
+  off; `/rss add` for a podcast it followed.
+- **Not carried over, with a note:** a schedule Signalbot has no words for, and a one-off gone by. A repeat within
+  hours of a day (`every hour from 9am to 5pm`) runs all day in Signalbot, which has no hours for a repeat: its line
+  says so.
+- **`--apply`:** merges every chat's watchlist into the MCP chat's, and seeds the event feed's records from every
+  chat's, so its first checks post nothing a chat was told already. A second run has nothing to do; finbot's own
+  chats keep their jobs and records until their network moves. `--chat KEY` prints one chat alone.
+
 ## The log
 
 One line per HTTP request (`MCP 127.0.0.1: POST /mcp tools/call price -> 200 in 0.31s`), and a refusal with why (no

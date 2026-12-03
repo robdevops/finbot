@@ -12,8 +12,8 @@ import unittest
 from unittest import mock
 
 from tests.common import *
-from lib import catalog, feed, jobs, mcp_server, mcp_transport, state, when, worker
-from lib.reports import feed as checks, rating, trades
+from lib import catalog, feed, jobs, mcp_server, mcp_transport, sharesight, state, watchlist, when, worker
+from lib.reports import feed as checks, milestone, rating, trades
 
 try:
 	import mcp # noqa: F401
@@ -510,6 +510,108 @@ class Http(FinbotCase):
 		self.env(MCP_BIND='8770')
 		with self.assertRaises(ValueError):
 			mcp_server.bind()
+
+
+class Migrate(FinbotCase):
+	"""util/migrate_signalbot.py: each chat's jobs as Signalbot's commands, and the state ready for the cutover."""
+	NOW = datetime.datetime(2026, 12, 3, 1, 0, tzinfo=datetime.timezone.utc) # a Thursday
+
+	def setUp(self):
+		"""The offline fixtures, with Sharesight set up, and the tool imported from util/."""
+		super().setUp()
+		self.patch(sharesight, 'configured', lambda: True)
+		sys.path.insert(0, os.path.join(ROOT, 'util'))
+		self.addCleanup(sys.path.remove, os.path.join(ROOT, 'util'))
+		import migrate_signalbot
+		self.tool = migrate_signalbot
+
+	def plan(self, chat, record, offline=True):
+		"""What the tool says to type for a chat: (heading, in your DM, in the chat)."""
+		return self.tool.plan(chat, record, self.NOW, offline)
+
+	def test_a_group_with_the_defaults(self):
+		"""A group's default jobs: its event reports are /stockalerts in the group, a kind it had off turned off again;
+		its reports on a clock /schedule lines in your DM naming the group, each first run the job's next, earnings
+		pinned, a reminder as its text."""
+		closes = ['price-close-au', 'price-close-hk', 'price-close-uk', 'price-close-us']
+		heading, in_dm, in_chat = self.plan('telegram:-1001234', {'off': closes})
+		self.assertEqual(heading, 'telegram:-1001234 "<group name>"')
+		self.assertEqual(in_chat, ['/stockalerts on', '/stockalerts close'])
+		weekly = next(item for item in catalog.ITEMS if item.key == 'performance-weekly')
+		first = weekly.schedule.next_after(self.NOW).astimezone(weekly.schedule.tz)
+		self.assertIn(f'/schedule "/performance 1w" {first:%Y-%m-%d %H:%M} [Australia/Sydney] every sat <group name>',
+			in_dm)
+		self.assertIn('/schedule "/earnings" 2027-01-01 09:00 [Australia/Sydney] every month pin <group name>', in_dm)
+		self.assertIn('/schedule "/movers top 90d" 2027-01-01 09:00 [Australia/Sydney] every quarter <group name>',
+			in_dm)
+		self.assertTrue(any(line.startswith('/schedule "🥳 Happy EOFY 🇦🇺') and 'every year' in line for line in in_dm))
+		self.assertFalse(any(line.startswith(('/schedule "/trades', '/schedule "/movers close')) for line in in_dm))
+
+	def test_each_command_runs_what_its_job_ran(self):
+		"""Each job's command, read as a chat message, is the command its job ran, with the same arguments."""
+		cases = {('performance', ('3m',)): ('performance', 90), ('movers', ('7',)): ('movers', 7),
+			('compare', ('AAPL', 'MSFT', '1y')): ('price', 365)}
+		for (action, args), (name, days) in cases.items():
+			job = jobs.make_job(action, args, when.parse('weekly', 'UTC'))
+			text, _ = self.tool.command_of(job)
+			command, read = worker.read(text, '')
+			self.assertEqual((command.names[0] if name != 'price' else 'price' if 'price' in command.names else None,
+				read.days), (name, days), text)
+		self.assertEqual(worker.read('/movers top 7d', '')[1].keyword, 'top')
+
+	def test_what_a_chat_added(self):
+		"""A chat's own jobs: a command's, a reminder keeping its {years since}, a repeat within hours with its note,
+		a podcast followed with /rss add; one that is off is left out."""
+		record = {'defaults': 'off', 'jobs': [
+			{'action': 'compare', 'args': ['AAPL', '1y'], 'schedule': {'days': ['mon'], 'at': '08:00',
+				'zone': 'Australia/Sydney'}, 'on': True},
+			{'action': 'message', 'args': ['Coffee {years since 2020-03-01}'], 'schedule': {'days': 'weekdays',
+				'every': 60, 'from': '09:00', 'to': '17:00', 'zone': 'Australia/Sydney'}, 'on': True},
+			{'action': 'podcasts', 'args': ['https://example.com/feed.xml'], 'schedule': {'at': '07:00'}, 'on': True},
+			{'action': 'shorts', 'args': [], 'schedule': {'at': '07:00'}, 'on': False}]}
+		_, in_dm, in_chat = self.plan('telegram:-1001234', record)
+		self.assertEqual(in_dm, ['/schedule "/price AAPL 1y" 2026-12-07 08:00 [Australia/Sydney] every mon'
+			' <group name>', '/schedule "Coffee {years since 2020-03-01}" 2026-12-03 13:00 [Australia/Sydney] every 60'
+			' minutes on weekdays <group name>  # note: Signalbot has no hours of a day for a repeat: this runs all'
+			' day'])
+		self.assertEqual(in_chat, ['/rss add https://example.com/feed.xml'])
+
+	def test_names(self):
+		"""A direct message's lines name no group; a group's name is asked of its network, <group name> where it
+		can't be had."""
+		record = {'defaults': 'off', 'on': ['shorts'], 'dm': True}
+		heading, in_dm, _ = self.plan('telegram:555', record)
+		self.assertEqual((heading, in_dm), ('telegram:555 (a direct message)',
+			['/schedule "/shorts" 2026-12-05 09:00 [Australia/Sydney] every sat']))
+		from lib import telegram_common
+		self.env(TELEGRAM_BOT_TOKEN='1:x')
+		self.patch(telegram_common, 'try_call', lambda method, **kwargs: {'title': '🏡 Family'})
+		_, in_dm, _ = self.plan('telegram:-1001234', {'defaults': 'off', 'on': ['shorts']}, offline=False)
+		self.assertTrue(in_dm[0].endswith(' 🏡 Family'), in_dm)
+		self.patch(telegram_common, 'try_call', lambda method, **kwargs: None)
+		self.assertEqual(self.tool.group_name('telegram:-1001234'), self.tool.NO_NAME)
+
+	def test_apply(self):
+		"""--apply merges every chat's watchlist into the MCP chat's and seeds the feed's records from every chat's, so
+		its first check posts nothing told; a dry run changes nothing, and a second run has nothing to do."""
+		for chat, tickers in (('telegram:-1', ['AAPL', 'BHP.AX']), ('slack:C1', ['TSLA', 'AAPL'])):
+			for ticker in tickers:
+				watchlist.add(chat, ticker)
+		trades.run(mcp_transport.FeedBot('elsewhere'), days=None) # a chat told of the trades: its record
+		state.save(rating.STATE_FILE, {'chats': {'telegram:-1': {'T1': ['buy', 1.5]}}})
+		state.save(milestone.STATE_FILE, {'chats': {'telegram:-1': {'T1': {'all_time_high': 9, 'all_time_low': 2}},
+			'slack:C1': {'T1': {'all_time_high': 12, 'all_time_low': 3}}}})
+		said = []
+		self.assertTrue(self.tool.apply(False, said.append))
+		self.assertEqual(watchlist.tickers('mcp:owner'), [])
+		self.assertTrue(self.tool.apply(True, said.append))
+		self.assertEqual(watchlist.tickers('mcp:owner'), ['TSLA', 'AAPL', 'BHP.AX'])
+		self.assertEqual(state.load_for('mcp:feed', rating.STATE_FILE, {}), {'T1': ['buy', 1.5]})
+		self.assertEqual(state.load_for('mcp:feed', milestone.STATE_FILE, {}),
+			{'T1': {'all_time_high': 12, 'all_time_low': 2}})
+		checks.run(None, check='trades')
+		self.assertEqual(json.loads(feed.document())['items'], [])
+		self.assertFalse(self.tool.apply(True, said.append))
 
 
 class SignalbotEntry(FinbotCase):

@@ -186,7 +186,8 @@ Ground rules from the owner:
   - `util/signalbot_config.py` prints the `/etc/signalbot-mcp.json` entry: `url`, `headers`, `chat_commands`
     with `help`, `timeout`, `aliases` and `allowed`, `feed`, `silent`, `fallback`, `keyboard`, `allowed_tools`,
     `keywords`;
-  - `util/migrate_signalbot.py` merges the watchlists, prints the jobs and seeds the feed log.
+  - `util/migrate_signalbot.py` merges the watchlists, prints the jobs and seeds the feed's records: **done** (the
+    feed's records, not its log: the log starts empty, and seeded records keep its first checks from repeating).
 - **Config:** each new key lands in all three places:
   - startup keys (`MCP_BIND`, `AUTH_TOKENS`, `MCP_ALLOWED_HOSTS`): `Env`, `defaults/finbot.env` and the keys
     table;

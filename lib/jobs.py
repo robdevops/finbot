@@ -108,6 +108,27 @@ def start_thread(target, *args):
 	threading.Thread(target=target, args=args, daemon=True).start()
 
 
+def chat_jobs_of(chat, record, items):
+	"""A chat's jobs (by its key), from its record in JOBS_FILE: the default jobs (items, catalog.items' for this
+	finbot) but those it removed, each on or off as it set it, then those it added; an added job that is no longer a
+	job is logged and left out, and one added twice is one."""
+	gone = set(removed(record))
+	jobs = [make_job(item.action, item.args, item.schedule, chat, item_on(record, item.key), item.key, item.name)
+		for item in items if item.key not in gone]
+	added = record.get('jobs', [])
+	keys = set()
+	for entry in added if isinstance(added, list) else []:
+		try:
+			job = stored_job(chat, entry)
+		except ScheduleError as e:
+			log.warn(f'schedule: a job of {chat} left out: {e}')
+			continue
+		if job.key not in keys:
+			keys.add(job.key)
+			jobs.append(job)
+	return jobs
+
+
 def system_jobs():
 	"""The system jobs (SYSTEM), as Jobs, and where MCP_BIND is set the event feed's checks (feed_jobs)."""
 	return [make_job(action, args, when.Schedule.from_json({**times, 'zone': 'UTC'})) for action, args, times in
@@ -383,20 +404,7 @@ class Scheduler:
 		chats = self.stored_chats()
 		items = catalog.items(config.settings.country_code, sharesight.configured())
 		for chat, record in chats.items():
-			gone = set(removed(record))
-			jobs += [make_job(item.action, item.args, item.schedule, chat, item_on(record, item.key), item.key,
-				item.name) for item in items if item.key not in gone]
-			added = record.get('jobs', [])
-			keys = set()
-			for entry in added if isinstance(added, list) else []:
-				try:
-					job = stored_job(chat, entry)
-				except ScheduleError as e:
-					log.warn(f'schedule: a job of {chat} left out: {e}')
-					continue
-				if job.key not in keys:
-					keys.add(job.key)
-					jobs.append(job)
+			jobs += chat_jobs_of(chat, record, items)
 		with self.lock: # no run is recorded between reading the record and swapping it in
 			try:
 				last, problem = state.load(STATE_FILE), None
