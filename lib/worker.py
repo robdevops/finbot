@@ -772,7 +772,7 @@ COMMANDS = [ # .help lists a section's commands in this order. The odd spellings
 	Command(BUY_SELL, on_rating, ('.buysell [all]',), RISK, ('.buy & sell',), listing=True), # .buy & sell: both
 	Command(('ratio', 'pe', 'forward pe', 'forwardpe', 'fpe', 'peg', *PS_NAMES), on_ratio,
 		('.ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse] [all]',), RISK,
-		('.pe', '.peg', '.ps'), keywords=ENDS, options=RATIOS, words=(0, 1), takes='ticker', listing=True),
+		('.pe', '.peg'), keywords=ENDS, options=RATIOS, words=(0, 1), takes='ticker', listing=True),
 	# was .pe (the forward P/E) and .peg, still their names
 	Command(('shorts', 'short'), on_shorts, ('.shorts [percent|SYMBOL]',), RISK, ('.shorts',), percent=True,
 		words=(0, 1), takes='ticker'),
