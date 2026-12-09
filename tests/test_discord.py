@@ -391,7 +391,7 @@ class Commands(FinbotCase):
 		self.patch(transports.Transport, 'text', lambda dest, lines, buttons=None: sent.append(lines) or [])
 		message = inbound.Message('discord', '77', '<@5>', '/help', '@99', '', '42/tok')
 		worker.process_request(message)
-		self.assertIn('/ratio [SYMBOL] [forward|current|peg] [top|bottom|negative|reverse]', sent[0])
+		self.assertIn('/ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse]', sent[0])
 		self.assertIn('/stock SYMBOL', sent[0])
 		self.assertIn('.price, or <@99> price', sent[0])
 		self.env(DISCORD_OUTGOING_WEBHOOK='https://example.com/discord')

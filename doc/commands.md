@@ -44,7 +44,7 @@ Where:
 /movers [percent|top|bottom|session|premarket] [period]
 /performance [period] [portfolio]
 /price [symbol...] [period]
-/ratio [symbol] [forward|current|peg] [top|bottom|negative|reverse]
+/ratio [symbol] [forward|current|peg|sales] [top|bottom|negative|reverse]
 /shorts [percent|symbol]
 /trades [period] [portfolio]
 /treemap [portfolio] [sector|industry|country|currency|market]
@@ -256,14 +256,14 @@ Command:
 /shorts [percent]
 ```
 
-### ratio (pe, peg)
+### ratio (pe, peg, ps)
 ![Forward PE report in Slack](../img/finbot_fpe.png?raw=true "Forward PE report in Slack")
 
-List the stocks followed by a ratio: `/ratio` is the forward P/E, lowest first; `/ratio current` the trailing P/E (`current` or `trailing`), of the earnings reported; `/ratio peg` the PEG. Then, optionally, the end: `top` (the default), `bottom` or `reverse` for the highest first, or `negative`, in either order: `/ratio peg reverse`, `/ratio current negative`. A ticker (`/ratio T1`) gets its own figures. `/pe` and `/peg` still work when typed, as `/ratio` and `/ratio peg` (only `/ratio` is in the slash menu); Telegram's keyboard has `.pe` and `.peg`. A forward P/E and a PEG are analysts' estimates (of earnings, of their growth), so their lists take only stocks covered by at least `min_analysts` analysts (7 by default; see `settings.conf`), as `/buy` and `/sell` do; a trailing P/E is no estimate, so every stock counts.
+List the stocks followed by a ratio: `/ratio` is the forward P/E, lowest first; `/ratio current` the trailing P/E (`current` or `trailing`), of the earnings reported; `/ratio peg` the PEG; `/ratio sales` the price to sales (P/S, to one decimal). Then, optionally, the end: `top` (the default), `bottom` or `reverse` for the highest first, or `negative`, in either order: `/ratio peg reverse`, `/ratio current negative`. A ticker (`/ratio T1`) gets its own figures. `/pe`, `/peg` and `/ps` still work when typed, as `/ratio`, `/ratio peg` and `/ratio sales` (only `/ratio` is in the slash menu): `/ps bottom` lists the highest P/S first; Telegram's keyboard has `.pe`, `.peg` and `.ps`. A forward P/E and a PEG are analysts' estimates (of earnings, of their growth), so their lists take only stocks covered by at least `min_analysts` analysts (7 by default; see `settings.conf`), as `/buy` and `/sell` do; a trailing P/E and a P/S are no estimates, so every stock counts.
 
 Command:
 ```
-/ratio [SYMBOL] [forward|current|peg] [top|bottom|negative|reverse]
+/ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse]
 ```
 
 ### Price

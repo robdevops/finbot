@@ -674,7 +674,7 @@ class JobsInChat(ChatBase):
 		self.assertEqual(lines[0], '<b>What a job can run:</b>')
 		for line in ('reminder "TEXT"', 'performance [PERIOD]', 'podcasts FEED_URL',
 				'movers midsession|interday|premarket|close|PERIOD', 'trades', '.jobs add movers weekly', 'beta',
-				'ratio [SYMBOL] [forward|current|peg] [top|bottom|negative|reverse]',
+				'ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse]',
 				'price [SYMBOL ... up to 8] [period]', '.jobs add ratio peg bottom weekly'):
 			self.assertIn(line, lines)
 		self.assertFalse(any(name in line for line in lines for name in jobs.SYSTEM_ACTIONS))
