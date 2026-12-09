@@ -157,7 +157,8 @@ class BadArguments(FinbotCase):
 		word: .who and .stock take one word, .marketcap one at most, .beta none. .SYMBOL is its one word, whatever
 		follows it."""
 		for typed, usage in (('.who T1 T2', 'Usage: /who SYMBOL'), ('.who', 'Usage: /who SYMBOL'),
-				('.stock T1 T2', 'Usage: /stock SYMBOL'), ('.marketcap T1 T2', 'Usage: /marketcap [SYMBOL|top|bottom]'),
+				('.stock T1 T2', 'Usage: /stock SYMBOL'),
+				('.marketcap T1 T2', 'Usage: /marketcap [SYMBOL|top|bottom] [all]'),
 				('.beta now', 'Usage: /beta')):
 			with self.subTest(typed=typed):
 				self.assertIn(usage, str(self.command(typed)))

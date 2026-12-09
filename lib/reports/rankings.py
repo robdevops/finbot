@@ -24,9 +24,10 @@ def marketcap_line(service, ticker):
 		cap += f" (USD {formats.human_units(data['market_cap_usd'])})"
 	return f"{links.stock_line(ticker, data, service)} mkt cap: {cap}"
 
-def marketcap_list(service, chat, bottom=False, length=LENGTH):
-	"""The `length` stocks a chat follows (by its key) of largest (or, `bottom`, smallest) market cap, compared in US
-	dollars at Yahoo's exchange rates: a market cap in won or yen is a far bigger number."""
+def marketcap_list(service, chat, bottom=False, length=LENGTH, everything=False):
+	"""The `length` stocks a chat follows (by its key), or with `everything` all of them, of largest (or, `bottom`,
+	smallest) market cap, compared in US dollars at Yahoo's exchange rates: a market cap in won or yen is a far bigger
+	number."""
 	caps = [] # (market cap in US dollars, line)
 	for ticker, data in yahoo.add_usd_market_caps(yahoo.fetch(watchlist.with_holdings(chat))).items():
 		if 'market_cap_usd' not in data:
@@ -38,6 +39,9 @@ def marketcap_list(service, chat, bottom=False, length=LENGTH):
 	if not caps:
 		raise answer.Nothing('No market cap data found')
 	caps.sort(key=lambda cap: cap[0], reverse=not bottom)
+	if everything:
+		heading = f"All {len(caps)} tracked stocks by market cap (USD)" + (', smallest first' if bottom else '')
+		return [service.bold(heading)] + [line for _, line in caps]
 	heading = f"{'Bottom' if bottom else 'Top'} {length} tracked stocks by market cap (USD)"
 	return [service.bold(heading)] + [line for _, line in caps[:length]]
 
@@ -56,11 +60,12 @@ def rated(details, action, length):
 			found.append((rating, analysts, (ticker, data, rating, analysts), ticker))
 	return sorted(found, key=lambda row: (row[0] if action == 'buy' else -row[0], -row[1]))[:length]
 
-def prepare_rating_payload(service, chat, actions, length=None, asked=True):
+def prepare_rating_payload(service, chat, actions, length=None, asked=True, everything=False):
 	"""(payload, chart) of the `length` stocks a chat follows (by its key) rated each of `actions` ('buy' and 'sell',
-	in the order asked; LENGTH for one list, PAIRED for each of two where None): one list each, and one bar chart with
-	the sells in red. A list with no stocks says so, where someone asked; none at all raises answer.Nothing."""
-	length = length or (LENGTH if len(actions) == 1 else PAIRED)
+	in the order asked; LENGTH for one list, PAIRED for each of two where None; with `everything`, all of them): one
+	list each, and one bar chart with the sells in red. A list with no stocks says so, where someone asked; none at
+	all raises answer.Nothing."""
+	length = None if everything else length or (LENGTH if len(actions) == 1 else PAIRED)
 	details = yahoo.fetch_details(watchlist.with_holdings(chat))
 	analysts = f"{config.settings.min_analysts}+ analysts" # in each list's heading, and in the chart's subtitle
 	blocks, notes, rows, red, shown = [], [], [], [], []
@@ -69,7 +74,8 @@ def prepare_rating_payload(service, chat, actions, length=None, asked=True):
 		if not found:
 			notes.append(f"No tracked stocks rated {action} by {analysts}")
 			continue
-		title = f"Top {length} analyst {action} ratings for tracked stocks"
+		title = (f"All {len(found)} analyst {action} ratings for tracked stocks" if everything else
+			f"Top {length} analyst {action} ratings for tracked stocks")
 		blocks.append([service.bold(f"{title} ({analysts})")] + [
 			f"{links.stock_line(ticker, data, service)} {rating} ({count} analysts)"
 			for _, _, (ticker, data, rating, count), _ in found])
@@ -82,7 +88,8 @@ def prepare_rating_payload(service, chat, actions, length=None, asked=True):
 	if not blocks:
 		raise answer.Nothing(*notes)
 	if len(blocks) > 1:
-		title = f"Top {length} analyst buy and sell ratings for tracked stocks"
+		title = ("All analyst buy and sell ratings for tracked stocks" if everything else
+			f"Top {length} analyst buy and sell ratings for tracked stocks")
 	payload = formats.sections(*blocks, notes if asked else [])
 	low, high = min(shown), max(shown)
 	spread = (high - low) or 0.2
@@ -120,9 +127,10 @@ def ratio_line(service, ticker, kind):
 		raise answer.Answer(f"{ticker}: no {SHOWN.get(kind, kind)} ratio found")
 	return f"{links.stock_line(ticker, data, service)} {figures}"
 
-def ratio_list(service, chat, kind, mode='top', length=LENGTH):
+def ratio_list(service, chat, kind, mode='top', length=LENGTH, everything=False):
 	"""(payload, chart): the `length` stocks a chat follows (by its key) by a ratio (kind: forward pe, trailing pe,
-	peg or ps), lowest first (mode top), highest first (bottom), or the negative ones only, lowest first (negative). A
+	peg or ps), or with `everything` all of them, lowest first (mode top), highest first (bottom), or the negative ones
+	only, lowest first (negative). A
 	forward P/E and a PEG are analysts' estimates (of earnings, of their growth), so their lists take only stocks that
 	min_analysts or more analysts cover, as .buy does; a trailing P/E and a P/S are of earnings and sales reported, and
 	take all."""
@@ -146,14 +154,15 @@ def ratio_list(service, chat, kind, mode='top', length=LENGTH):
 	rows.sort(key=lambda row: row[0])
 	if mode == 'bottom':
 		rows.reverse()
-	rows = rows[:length]
+	rows = rows if everything else rows[:length]
 	name = SHOWN.get(kind, kind)
 	trail = f'negative {name}' if mode == 'negative' else name # what the heading calls the ratio
 	analysts = f"{config.settings.min_analysts}+ analysts" if covered is not None else '' # in the heading and subtitle
 	if not rows:
 		raise answer.Nothing(f"No tracked stocks with {analysts} have a {trail} ratio" if analysts else
 			f"No tracked stocks have a {trail} ratio")
-	heading = f"{'Bottom' if mode == 'bottom' else 'Top'} {length} tracked stocks by {trail} ratio"
+	heading = (f"All {len(rows)} tracked stocks by {trail} ratio" + (', highest first' if mode == 'bottom' else '')
+		if everything else f"{'Bottom' if mode == 'bottom' else 'Top'} {length} tracked stocks by {trail} ratio")
 	subtitle = ', '.join(filter(None, (analysts, formats.date_short(formats.today(), True))))
 	chart = render.Chart('bars', heading, subtitle, tuple((label, float(ratio)) for ratio, label, _ in rows),
 		value_format='number', source='Yahoo Finance')

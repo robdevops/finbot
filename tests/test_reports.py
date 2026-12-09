@@ -34,7 +34,7 @@ class Commands(FinbotCase):
 				self.assertEqual(self.command(typed), self.command(same))
 		self.assertEqual(self.command('.movers session 7d')[0][1][0][:6], 'Usage:')
 		shown = [line for _, lines in worker.help_sections() for line in lines]
-		self.assertIn('/movers [percent|top|bottom|session|premarket] [period]', shown)
+		self.assertIn('/movers [percent|top|bottom|session|premarket] [period] [all]', shown)
 		self.assertFalse([line for line in shown if line.startswith(('/session', '/premarket'))])
 
 	def test_exdividend_is_the_ex_dividend_report(self):
@@ -352,6 +352,37 @@ class ReportFunctions(FinbotCase):
 		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t)})
 		with self.assertRaises(answer.Nothing):
 			rankings.ratio_list(TELEGRAM, 'telegram:55', 'ps')
+
+	def test_all_lists_every_stock(self):
+		"""all, beside the other words in either order, lists every stock a ranking has, not its first 15 (or 10):
+		.ps all, .ps bottom all, .marketcap all, .buy all, .movers all; a word that isn't all is still a ticker."""
+		followed = [f'T{i}' for i in range(25)]
+		self.patch(watchlist, 'with_holdings', lambda chat: followed)
+		self.patch(yahoo, 'fetch', lambda ts: {t: market_entry(t) for t in ts})
+		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t) | {'price_to_sales': 1 + int(t[1:])}})
+		reports, real = [], delivery.deliver
+		self.patch(delivery, 'deliver', lambda dest, report: reports.append(report) or real(dest, report))
+		def heading(text):
+			"""(the heading, how many stocks the chart shows) of what a command posts."""
+			reports.clear()
+			self.command(text)
+			chart = reports[0].chart
+			title = re.sub('<[^>]+>', '', str(reports[0].lines[0]))
+			return title, len([row for row in chart.rows if row[1] is not None]) if chart else len(reports[0].lines) - 1
+		self.assertEqual(heading('.ps'), ('Top 15 tracked stocks by P/S ratio', 15))
+		for text in ('.ps all', '.ps all bottom', '.ps reverse all', '.ratio sales all'):
+			with self.subTest(text=text):
+				title, count = heading(text)
+				self.assertEqual(count, 25)
+				self.assertTrue(title.startswith('All 25 tracked stocks by P/S ratio'), title)
+		self.assertEqual(heading('.ps bottom all')[0], 'All 25 tracked stocks by P/S ratio, highest first')
+		title, count = heading('.marketcap all')
+		self.assertTrue(title.startswith('All ') and count > 15, (title, count))
+		title, _ = heading('.movers all')
+		self.assertIn('tracked stocks by their move', title)
+		args = worker.read_args(worker.read('.ps all', '')[0], 'ps', 'all bottom')
+		self.assertEqual((args.all, args.keyword, args.words), (True, 'bottom', []))
+		self.assertEqual(worker.read('.stock all', '')[1].words, ['all']) # no list: a ticker
 
 	def test_ratio_takes_the_ratio_then_its_end_as_optional_words(self):
 		""".ratio lists the forward P/E, lowest first; current (trailing) or peg picks another ratio, and top, bottom,
@@ -1064,7 +1095,7 @@ class CommandJobs(FinbotCase):
 	def test_a_command_job_with_nothing_to_show_says_nothing(self):
 		"""A command with nothing to show (answer.Nothing) says so typed, but a job that runs it posts nothing, on
 		schedule or by Run now; .buy & sell posts the list there is, saying the other has none only typed."""
-		def rated(service, chat, actions, length=None, asked=True):
+		def rated(service, chat, actions, length=None, asked=True, everything=False):
 			"""Sell ratings, and no stock rated buy."""
 			if actions == ['buy']:
 				raise answer.Nothing('No tracked stocks rated buy')
