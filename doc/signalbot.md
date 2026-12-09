@@ -86,7 +86,7 @@ mods), `/stockalerts` shows what is on, and a kind turns that kind off or on aga
    the file. Restart Signalbot.
 
 The entry makes each finbot command a Signalbot direct command (no model call): `/help` is `/finhelp`, as Signalbot has
-its own `/help`; `/premarket`, `/postmarket`, `/session`, `/dividends`, `/pe`, `/peg`, `/buy` and `/sell` run their
+its own `/help`; `/premarket`, `/postmarket`, `/session`, `/dividends`, `/pe`, `/peg`, `/ps`, `/buy` and `/sell` run their
 command as that name; `/compare`, `/history` and `/chart` are other names of `/price`, `/profile` of `/stock`;
 `/stock` is the catch-all for `/AAPL`; `/watchlist` is for a group's admins and mods (Signalbot's `allowed`); answers
 are silent where the network can be, and on Signal a list of links shows their texts alone. Signalbot's model is

@@ -28,7 +28,7 @@ from lib import worker # noqa: E402
 
 RENAMED = {'help': 'finhelp'} # Signalbot has its own /help
 ALIASES = {'price': ('compare', 'history', 'chart'), 'stock': ('profile',), 'holdings': ('holding',)} # same thing
-AS_NAMED = {'movers': ('premarket', 'postmarket', 'session'), 'earnings': ('dividends',), 'ratio': ('pe', 'peg'),
+AS_NAMED = {'movers': ('premarket', 'postmarket', 'session'), 'earnings': ('dividends',), 'ratio': ('pe', 'peg', 'ps'),
 	'buysell': ('buy', 'sell')} # each runs the command as that name, which says what it does
 FALLBACK = 'stock' # /AAPL
 ALLOWED = {'watchlist': 'admins, mods'}

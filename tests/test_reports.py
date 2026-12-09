@@ -120,7 +120,7 @@ class Commands(FinbotCase):
 		buttons = [button['text'] for row in telegram_common.keyboard(worker.KEYBOARD)['keyboard'] for button in row]
 		self.assertEqual(buttons, sorted(buttons))
 		self.assertEqual(buttons, ['.buy & sell', '.earnings', '.jobs', '.movers', '.pe', '.peg', '.performance',
-			'.price', '.shorts', '.trades', '.treemap', '.watchlist'])
+			'.price', '.ps', '.shorts', '.trades', '.treemap', '.watchlist'])
 		for command in worker.COMMANDS:
 			for text in command.buttons:
 				with self.subTest(text=text):
@@ -328,6 +328,30 @@ class ReportFunctions(FinbotCase):
 			with self.assertRaises(answer.Nothing) as nothing:
 				none()
 			self.assertEqual(nothing.exception.lines, [said])
+
+	def test_ps_lists_the_price_to_sales(self):
+		""".ps (and .ratio sales) lists every stock followed by its P/S, lowest first, to one decimal, no analysts
+		needed (sales are reported); bottom or reverse highest first; .ps SYMBOL one stock's; none at all is nothing."""
+		sales = {'T1': 4.2567, 'T2': 0.81, 'T3': None}
+		self.patch(watchlist, 'with_holdings', lambda chat: list(sales))
+		self.patch(yahoo, 'fetch', lambda ts: {t: market_entry(t) for t in ts})
+		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t) | {'recommend_analysts': 1} |
+			({'price_to_sales': sales[t]} if sales[t] is not None else {})})
+		charted, real = [], delivery.deliver
+		self.patch(delivery, 'deliver', lambda dest, report: charted.append(report) or real(dest, report))
+		for text, order in (('.ps', ['T2', 'T1']), ('.ratio sales', ['T2', 'T1']), ('.ps bottom', ['T1', 'T2']),
+				('.ps reverse', ['T1', 'T2']), ('.price to sales', ['T2', 'T1'])):
+			with self.subTest(text=text):
+				charted.clear()
+				self.command(text)
+				report = charted[0]
+				self.assertEqual([label for label, _ in report.chart.rows], order)
+				self.assertIn('P/S ratio', report.chart.title)
+				self.assertEqual(sorted(value for _, value in report.chart.rows), [0.8, 4.3]) # to one decimal
+		self.assertTrue(rankings.ratio_line(TELEGRAM, 'T1', 'ps').endswith('P/S: 4.3'))
+		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t)})
+		with self.assertRaises(answer.Nothing):
+			rankings.ratio_list(TELEGRAM, 'telegram:55', 'ps')
 
 	def test_ratio_takes_the_ratio_then_its_end_as_optional_words(self):
 		""".ratio lists the forward P/E, lowest first; current (trailing) or peg picks another ratio, and top, bottom,

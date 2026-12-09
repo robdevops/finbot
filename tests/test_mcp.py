@@ -657,6 +657,7 @@ class SignalbotEntry(FinbotCase):
 		self.assertEqual((premarket['tool'], premarket['args']), ('movers', {'command': 'premarket'}))
 		self.assertTrue(commands['stock']['fallback'])
 		self.assertEqual(server['feed'], {'resource': 'finbot://feed', 'command': 'stockalerts'})
+		self.assertEqual((commands['ps']['tool'], commands['ps']['args']), ('ratio', {'command': 'ps'}))
 		self.assertEqual(commands['stock']['aliases'], ['profile'])
 		self.assertEqual(commands['watchlist']['allowed'], 'admins, mods')
 		self.settings(admin_only=('ratio',))
