@@ -344,7 +344,7 @@ class Commands(FinbotCase):
 				self.assertEqual(command.handler, (worker.COMMANDS[0] if name == 'help' else command).handler)
 		arguments = dict((n, a) for n, _, a, _ in commands)
 		self.assertEqual([arguments[name] for name in ('price', 'movers', 'beta')],
-			['[SYMBOL ... up to 8] [period]', '[percent|top|bottom|session|premarket] [period]', ''])
+			['[SYMBOL ... up to 8] [period]', '[percent|top|bottom|session|premarket] [period] [all]', ''])
 		self.assertNotIn('compare', arguments) # a name typed, as history is
 
 	def test_stock_and_profile_are_the_profile_command(self):
@@ -391,7 +391,7 @@ class Commands(FinbotCase):
 		self.patch(transports.Transport, 'text', lambda dest, lines, buttons=None: sent.append(lines) or [])
 		message = inbound.Message('discord', '77', '<@5>', '/help', '@99', '', '42/tok')
 		worker.process_request(message)
-		self.assertIn('/ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse]', sent[0])
+		self.assertIn('/ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse] [all]', sent[0])
 		self.assertIn('/stock SYMBOL', sent[0])
 		self.assertIn('.price, or <@99> price', sent[0])
 		self.env(DISCORD_OUTGOING_WEBHOOK='https://example.com/discord')

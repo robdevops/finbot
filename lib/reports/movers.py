@@ -139,6 +139,8 @@ def report(service, found, mode='interday', threshold=None, days=None, top=None,
 	subtitle = formats.change_span(days, found.as_of)
 	if not top:
 		words = HEADINGS['interday_open' if mode == 'interday' and found.in_session else mode]
+		if threshold == 0 and mode in ('interday', 'period'): # every stock followed (.movers all)
+			words = f'All {len(lines)} tracked stocks by their move{{when}}'
 		heading = lambda when: words.format(threshold=threshold, when=when, where=", ".join(found.exchanges))
 		session = mode if mode in ('midsession', 'premarket') else None
 		chart = render.Chart('bars', heading(''), subtitle, tuple(label(found.rows)), session=session,

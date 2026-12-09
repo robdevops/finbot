@@ -338,6 +338,7 @@ class Args:
 	days: int = None
 	keyword: str = None
 	option: str = None
+	all: bool = False # `all` given, to a command that lists (Command.listing): every stock, not the first few
 	words: list = dataclasses.field(default_factory=list)
 
 	@property
@@ -390,6 +391,9 @@ def read_args(command, word, text):
 				return True
 			except ValueError:
 				pass
+		if command.listing and not args.all and word.lower() == 'all':
+			args.all = True
+			return True
 		if args.keyword is None and word.lower() in command.keywords:
 			args.keyword = command.keywords[word.lower()]
 			return True
@@ -478,10 +482,11 @@ def on_performance(request, args):
 SESSIONS = {'session': 'midsession', 'premarket': 'premarket', 'postmarket': 'premarket', 'permarket': 'premarket'}
 
 def on_movers(request, args):
-	""".movers [percent|top|bottom|session|premarket] [period]: the stocks followed whose price moved past a percent (a
-	bare number, as on the other commands), today or over a period (a period has its unit), or the top and bottom ten:
-	one change each, a bar chart with period buttons; with session or premarket, the moves mid-session or pre-market
-	(and post-market) of those, or of one SYMBOL, without. One stock's price over time is .price SYMBOL."""
+	""".movers [percent|top|bottom|session|premarket] [period] [all]: the stocks followed whose price moved past a
+	percent (a bare number, as on the other commands), today or over a period (a period has its unit), the top and
+	bottom ten, or with all every one of them, by its move: one change each, a bar chart with period buttons; with
+	session or premarket, the moves mid-session or pre-market (and post-market) of those, or of one SYMBOL, without. One
+	stock's price over time is .price SYMBOL."""
 	if mode := SESSIONS.get(args.word) or SESSIONS.get(args.keyword):
 		if args.days:
 			raise Usage
@@ -489,9 +494,9 @@ def on_movers(request, args):
 			specific_stock=ticker(args))
 	if args.words:
 		raise Usage
-	top = movers.TOP if args.keyword else None # top or bottom: one chart shows both ends
+	top = movers.TOP if args.keyword and not args.all else None # top or bottom: one chart shows both ends
 	if attached := movers.run(request.dest, mode='period' if args.days else 'interday',
-			threshold=0 if top else args.percent, days=args.days, top=top, user=request.user):
+			threshold=0 if top or args.all else args.percent, days=args.days, top=top, user=request.user):
 		prime_periods(request.dest, *attached)
 
 def on_shorts(request, args):
@@ -510,22 +515,25 @@ def on_holdings(request, args):
 	request.reply(holdings.prepare_holdings_payload(args.rest, request.service))
 
 def on_marketcap(request, args):
-	""".marketcap [SYMBOL|top|bottom]: stocks followed by market cap, largest (or smallest) first, or one stock's."""
+	""".marketcap [SYMBOL|top|bottom] [all]: stocks followed by market cap, largest (or smallest) first, the first 15 or
+	all, or one stock's."""
 	if args.words:
 		request.reply([rankings.marketcap_line(request.service, ticker(args))])
 	else:
-		request.reply(rankings.marketcap_list(request.service, request.dest.key, bottom=args.keyword == 'bottom'))
+		request.reply(rankings.marketcap_list(request.service, request.dest.key, bottom=args.keyword == 'bottom',
+			everything=args.all))
 
 def on_ratio(request, args):
-	""".ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse]: the top (by default) or bottom
-	(reverse) 15 stocks by a ratio and its chart, the negative ones (where there can be any), or one ticker's ratio; the
-	forward P/E by default, the trailing one given current, the PEG given peg, the price to sales given sales. .pe, .peg
-	and .ps are its names, .peg's the PEG, .ps's the P/S."""
+	""".ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse] [all]: the top (by default) or bottom
+	(reverse) 15 stocks by a ratio, or all of them, and its chart, the negative ones (where there can be any), or one
+	ticker's ratio; the forward P/E by default, the trailing one given current, the PEG given peg, the price to sales
+	given sales. .pe, .peg and .ps are its names, .peg's the PEG, .ps's the P/S."""
 	kind = args.option or {'peg': 'peg', **dict.fromkeys(PS_NAMES, 'ps')}.get(args.word, 'forward pe')
 	if args.words:
 		request.reply([rankings.ratio_line(request.service, ticker(args), kind)])
 	else:
-		request.reply(*rankings.ratio_list(request.service, request.dest.key, kind, args.keyword or 'top'))
+		request.reply(*rankings.ratio_list(request.service, request.dest.key, kind, args.keyword or 'top',
+			everything=args.all))
 
 def on_beta(request, args):
 	""".beta: the volatile small caps among the stocks followed."""
@@ -541,11 +549,11 @@ def on_treemap(request, args):
 	request.reply(payload, chart)
 
 def on_rating(request, args):
-	""".buy, .sell or both (.buy & sell, a keyboard button): the analysts' strongest buy or sell ratings, as asked,
-	in one message."""
+	""".buy, .sell or both (.buy & sell, a keyboard button) [all]: the analysts' strongest buy or sell ratings, as
+	asked, in one message: the first few, or all."""
 	actions = list(dict.fromkeys(re.findall('buy|sell', f'{args.word} {args.text}'.lower()))) # each once, as asked
 	payload, chart = rankings.prepare_rating_payload(request.service, request.dest.key, actions,
-		asked=delivery.interactive(request.dest))
+		asked=delivery.interactive(request.dest), everything=args.all)
 	request.reply(payload, chart)
 
 def on_compare(request, args):
@@ -707,6 +715,7 @@ class Command:
 	words: tuple = (0, None) # how many words it takes, at least and at most (None: any): others get its usage
 	takes: str = '' # what its words are, for suggest and a job's example: 'ticker' or 'portfolio' (a name)
 	job: bool = True # whether a job may run it (job_commands): not one that changes something
+	listing: bool = False # whether it lists the first few stocks of a ranking, and takes `all` for every one
 
 	def fits(self, args):
 		"""Whether it takes as many words as args has (words)."""
@@ -748,8 +757,8 @@ COMMANDS = [ # .help lists a section's commands in this order. The odd spellings
 	Command(('earnings', 'earningsdividend', 'earning', 'earrings', 'earring', *DIVIDENDS,
 		*(f'earnings {sign} {name}' for sign in ('&', 'and') for name in ('dividend', 'dividends'))), on_calendar,
 		('.earnings [period|SYMBOL]',), COMPANY, ('.earnings',), period=True, words=(0, 1), takes='ticker'),
-	Command(('marketcap', 'maletas', 'marketer'), on_marketcap, ('.marketcap [SYMBOL|top|bottom]',), COMPANY,
-		keywords=TOP, words=(0, 1), takes='ticker'),
+	Command(('marketcap', 'maletas', 'marketer'), on_marketcap, ('.marketcap [SYMBOL|top|bottom] [all]',), COMPANY,
+		keywords=TOP, words=(0, 1), takes='ticker', listing=True),
 	Command(('beta',), on_beta, ('.beta',), PRICE, words=(0, 0)),
 	Command((*PRICE_NAMES, 'compare', 'history', 'hospital', 'visual', 'hosiery', 'chart'), on_compare,
 		('.price [SYMBOL ... up to 8] [period]',), PRICE, ('.price',), period=True,
@@ -757,13 +766,13 @@ COMMANDS = [ # .help lists a section's commands in this order. The odd spellings
 	Command(('performance', 'performanc'), on_performance, ('.performance [period] [portfolio]',), PRICE,
 		('.performance',), period=True, takes='portfolio'),
 	Command(('movers', 'mover', 'moves', *SESSIONS), on_movers,
-		('.movers [percent|top|bottom|session|premarket] [period]',), PRICE, ('.movers',), percent=True, period=True,
-		keywords=TOP | {name: name for name in SESSIONS}, words=(0, 1)), # a word: session's or premarket's SYMBOL
-	Command(BUY_SELL, on_rating, ('.buysell',), RISK, ('.buy & sell',)), # .buy & sell, .buy sell: both
+		('.movers [percent|top|bottom|session|premarket] [period] [all]',), PRICE, ('.movers',), percent=True,
+		period=True, keywords=TOP | {name: name for name in SESSIONS}, words=(0, 1), # a word: session's SYMBOL
+		listing=True),
+	Command(BUY_SELL, on_rating, ('.buysell [all]',), RISK, ('.buy & sell',), listing=True), # .buy & sell: both
 	Command(('ratio', 'pe', 'forward pe', 'forwardpe', 'fpe', 'peg', *PS_NAMES), on_ratio,
-		('.ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse]',), RISK, ('.pe', '.peg', '.ps'),
-		keywords=ENDS,
-		options=RATIOS, words=(0, 1), takes='ticker'),
+		('.ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse] [all]',), RISK,
+		('.pe', '.peg', '.ps'), keywords=ENDS, options=RATIOS, words=(0, 1), takes='ticker', listing=True),
 	# was .pe (the forward P/E) and .peg, still their names
 	Command(('shorts', 'short'), on_shorts, ('.shorts [percent|SYMBOL]',), RISK, ('.shorts',), percent=True,
 		words=(0, 1), takes='ticker'),
