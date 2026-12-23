@@ -132,10 +132,11 @@ def screen(service, cmd, found, group, period, shown, mask, view, page=0, note=N
 
 WATCHLIST_HINT = "Toggle tickers to red to select them for deletion"
 
-def watchlist_screen(service, chat, mask, user='', page=0, note=None, editing=True):
+def watchlist_screen(service, chat, mask, user='', page=0, note=(), editing=True):
 	"""(lines, button rows) of a chat's (by its key) watchlist: with Edit alone (e), or while editing, the tickers of
 	`mask` (a bit for each, in sorted order) struck through, a button for each (red when marked) at a page, and Delete
-	(d), which deletes the marked, and Cancel (p). An empty watchlist has no buttons."""
+	(d), which deletes the marked, and Cancel (p). An empty watchlist has no buttons. The lines of `note` go above
+	it."""
 	found = sorted(watchlist.tickers(chat))[:MOST_ITEMS]
 	removing = [ticker for i, ticker in enumerate(found) if mask >> i & 1]
 	lines = holdings.prepare_watchlist(service, chat, user, removing=removing)
@@ -144,14 +145,14 @@ def watchlist_screen(service, chat, mask, user='', page=0, note=None, editing=Tr
 	page = min(max(page, 0), max(pages - 1, 0))
 	button = press_button('w', buttons.checksum(found), '0', '0', 0, mask)
 	if not found: # nothing to edit: the list alone, no buttons
-		return ([note] if note else []) + lines, []
+		return list(note) + lines, []
 	if not editing:
-		return ([note] if note else []) + lines, [[button('Edit', 'e0', mask=0)]]
+		return list(note) + lines, [[button('Edit', 'e0', mask=0)]]
 	rows = buttons.chunks(ticker_buttons(found, page, per_page, mask, button, 'e', ticked_tone=buttons.OFF), per_row)
 	rows.append(buttons.page_buttons(page, pages, lambda label, to: button(label, f"e{to}")) +
 		[button('Delete', 'd0'), button('Cancel', 'p0', mask=0)])
 	hint = WATCHLIST_HINT.replace(' to red', '') if service == 'mcp' else WATCHLIST_HINT # Signalbot's selection colour
-	return ([note] if note else []) + lines + ['', hint], rows
+	return list(note) + lines + ['', hint], rows
 
 def press_button(cmd, crc, group, period, shown, mask):
 	"""A picker screen's maker of buttons, `button(label, act, active=False, tone='', **changes)`: the press it makes

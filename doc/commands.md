@@ -48,7 +48,7 @@ Where:
 /shorts [percent|symbol]
 /trades [period] [portfolio]
 /treemap [portfolio] [sector|industry|country|currency|market]
-/watchlist [add|del symbol]
+/watchlist [add|del symbol ...]
 /who symbol
 ```
 
@@ -322,5 +322,6 @@ Command (with an Edit button, where the chat has buttons: it offers each ticker,
 /watchlist
 ```
 ```
-/watchlist [add|del] [symbol]
+/watchlist [add|del] [symbol ...]
 ```
+Several symbols can be added or deleted at once (`/watchlist add AAPL MSFT BHP.AX`): the reply has a line on each, and one that is not found does not stop the others.

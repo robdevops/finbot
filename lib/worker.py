@@ -435,20 +435,22 @@ def watchlist_press(chat, press, pressed):
 	gone = [ticker for i, ticker in enumerate(found) if deleting and pressed.mask >> i & 1]
 	for ticker in gone:
 		watchlist.remove(chat.key, ticker)
-	note = 'The list has changed: here it is now' if stale else 'Deleted: ' + ', '.join(gone) if gone else None
+	note = ['The list has changed: here it is now'] if stale else ['Deleted: ' + ', '.join(gone)] if gone else []
 	editing = act.view == 'e' and not stale
 	lines, rows = pick.watchlist_screen(chat.dialect, chat.key, pressed.mask if editing else 0, press.user,
 		number if editing else 0, note, editing)
 	chat.edit_lines(press.message_id, lines, rows)
 
 def on_watchlist(request, args):
-	""".watchlist [add|del SYMBOL]: this chat's watchlist, with buttons to remove tickers from it, or a change to it."""
+	""".watchlist [add|del SYMBOL ...]: this chat's watchlist, with buttons to remove tickers from it, or a change to
+	it, with a line on each ticker."""
 	chat = request.dest.key
-	if args.keyword and len(args.words) == 1: # what is removed is what is watched: Yahoo may know it no longer
-		symbol = ticker(args) if args.keyword == 'add' else watchlist.watched(chat, args.words[0])
-		changed = holdings.prepare_watchlist(request.service, chat, request.user, args.keyword, symbol)
+	if args.keyword and args.words: # what is removed is what is watched: Yahoo may know it no longer
+		symbols = yahoo.symbols(args.words) if args.keyword == 'add' else [watchlist.watched(chat, word)
+			for word in args.words]
+		changed = holdings.change_watchlist(request.service, chat, request.user, args.keyword, dict.fromkeys(symbols))
 		if watchlist.tickers(chat):
-			lines, rows = pick.watchlist_screen(request.service, chat, 0, request.user, note=changed[0], editing=False)
+			lines, rows = pick.watchlist_screen(request.service, chat, 0, request.user, note=changed, editing=False)
 			request.reply(lines, None, rows)
 		else:
 			request.reply(changed)
@@ -751,8 +753,8 @@ COMMANDS = [ # .help lists a section's commands in this order. The odd spellings
 	Command(('holdings', 'holding'), on_holdings, ('.holdings [PORTFOLIO]',), TRACKED, takes='portfolio'),
 	Command(('treemap',), on_treemap, ('.treemap [PORTFOLIO] [sector|industry|country|currency|market]',), TRACKED,
 		('.treemap',), keywords=BY, takes='portfolio'),
-	Command(('watchlist', 'wishlist'), on_watchlist, ('.watchlist [add|del SYMBOL]',), TRACKED, ('.watchlist',),
-		keywords=CHANGE, words=(0, 1), takes='ticker', job=False),
+	Command(('watchlist', 'wishlist'), on_watchlist, ('.watchlist [add|del SYMBOL ...]',), TRACKED,
+		('.watchlist',), keywords=CHANGE, takes='ticker', job=False),
 	Command(('who',), on_who, ('.who SYMBOL',), TRACKED, words=(1, 1), takes='ticker'),
 	Command(('earnings', 'earningsdividend', 'earning', 'earrings', 'earring', *DIVIDENDS,
 		*(f'earnings {sign} {name}' for sign in ('&', 'and') for name in ('dividend', 'dividends'))), on_calendar,

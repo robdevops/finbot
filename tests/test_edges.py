@@ -90,7 +90,8 @@ class WatchlistActions(FinbotCase):
 		self.assertEqual(watchlist.tickers('telegram:55'), ['MSFT'])
 		self.command('.watchlist rm MSFT')
 		self.assertEqual(watchlist.tickers('telegram:55'), [])
-		self.assertEqual(self.command('.watchlist frobnicate MSFT'), [('text', ['Usage: /watchlist [add|del SYMBOL]'])])
+		self.assertEqual(self.command('.watchlist frobnicate MSFT'),
+			[('text', ['Usage: /watchlist [add|del SYMBOL ...]'])])
 
 	def test_a_bare_symbol_yahoo_does_not_know_is_tried_on_the_asx(self):
 		"""A symbol Yahoo does not know is added as its ASX listing, once, and removed by the same name; a ticker with a
@@ -104,6 +105,30 @@ class WatchlistActions(FinbotCase):
 		self.assertIn('I deleted', str(self.command('.watchlist del bhp')))
 		self.assertEqual(watchlist.tickers('telegram:55'), [])
 
+	def test_several_tickers_at_once(self):
+		"""Several tickers are added or removed by one message, each once, with a line on each; one that fails does not
+		stop the others, and Yahoo is asked about them together."""
+		asked = []
+		def fetch(tickers):
+			"""A Yahoo that knows BHP.AX, T1 and T2 alone, noting what it is asked."""
+			asked.append(sorted(tickers))
+			return {t: market_entry(t) for t in tickers if t in ('BHP.AX', 'T1', 'T2')}
+		self.patch(yahoo, 'fetch', fetch)
+		watchlist.add('telegram:55', 'T2')
+		added = [line for _, lines in self.command('.watchlist add T1 bhp NOPE.L T2 t1') for line in lines]
+		for line, (said, name) in zip(added, (('I added', 'T1'), ('I added', 'BHP'), ('could not find', 'NOPE.L'),
+				('already tracking', 'T2'), ('currently tracking', ''))):
+			self.assertIn(said, line)
+			self.assertIn(name, line)
+		self.assertEqual(asked[:3], [['BHP', 'T1', 'T1', 'T2'], ['BHP.AX'], ['BHP.AX', 'NOPE.L', 'T1', 'T2']])
+		self.assertEqual(watchlist.tickers('telegram:55'), ['T2', 'T1', 'BHP.AX'])
+		deleted = [line for _, lines in self.command('.watchlist del bhp NOPE T2') for line in lines]
+		for line, said in zip(deleted, ('I deleted', 'could not find', 'I deleted', 'currently tracking')):
+			self.assertIn(said, line)
+		self.assertEqual(watchlist.tickers('telegram:55'), ['T1'])
+		self.assertIn('Usage', str(self.command('.watchlist add')))
+		self.assertIn('Usage', str(self.command('.watchlist T1 T2')))
+
 	def test_two_chats_adding_at_once_both_count(self):
 		"""Two chats adding at once both count: Yahoo is asked before the file is opened, where both adds used to read
 		the list, wait on Yahoo, and the later write won."""
@@ -112,7 +137,7 @@ class WatchlistActions(FinbotCase):
 			time.sleep(0.01)
 			return {t: market_entry(t) for t in tickers}
 		self.patch(yahoo, 'fetch', slow_fetch)
-		threads = [threading.Thread(target=holdings.prepare_watchlist, args=(TELEGRAM, chat, '@u', 'add', ticker))
+		threads = [threading.Thread(target=holdings.change_watchlist, args=(TELEGRAM, chat, '@u', 'add', [ticker]))
 			for chat, ticker in (('telegram:55', 'T1'), ('telegram:55', 'T2'), ('slack:C1', 'T3'))]
 		for thread in threads:
 			thread.start()

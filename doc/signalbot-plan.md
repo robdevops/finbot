@@ -180,7 +180,7 @@ Ground rules from the owner:
   milestone and movers append to from finbot's scheduler (podcasts leave finbot). Their records become global.
 - **`lib/jobs.py`:** keeps the system jobs and the feed's timers; chat jobs go when the networks retire.
 - **`bot.py`:** starts the MCP thread when `MCP_BIND` is set.
-- **New commands:** `/finhelp`, and `/watchlist add|del` taking several tickers.
+- **New commands:** `/finhelp`, and `/watchlist add|del` taking several tickers (**done**).
 - **Removed on the MCP path:** `podcasts`, the birthday reminder.
 - **New utils:**
   - `util/signalbot_config.py` prints the `/etc/signalbot-mcp.json` entry: `url`, `headers`, `chat_commands`
