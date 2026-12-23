@@ -154,7 +154,8 @@ def report(service, found, mode='interday', threshold=None, days=None, top=None,
 	if worst:
 		bars += [("", None)] + label(found.rows[i] for i in reversed(worst))
 	period = {None: 'Daily', 1: '1 day', 7: 'Week', 30: 'Month'}.get(days, f'{days} days')
-	return payload, render.Chart('bars', f"Top & bottom {top} ({period})", subtitle, tuple(bars), source='Yahoo Finance')
+	title = f"Top & bottom {top} ({period})"
+	return payload, render.Chart('bars', title, subtitle, tuple(bars), source='Yahoo Finance')
 
 def nothing(mode, threshold, user, ticker, in_session):
 	"""What a chat is told when nothing meets the threshold, or the one ticker asked for (.session, .premarket) has no
