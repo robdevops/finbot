@@ -1571,9 +1571,11 @@ class Pickers(FinbotCase):
 	def test_pick_data_carries_the_page_and_what_is_shown(self):
 		"""A button's data says its page and what the message shows (compare's eight tickers packed), within a button's
 		64 bytes with 100 items."""
-		press = buttons.PickPress('c', 's', 'x', pick.pack([0, 1, 2, 3, 4, 5, 98, 99]), (1 << 100) - 1, 'm2', 'a1b2')
-		button = buttons.pick_button('x', press)
-		self.assertEqual((buttons.parse(button.data), len(button.data) <= 64), (press, True))
+		for period in ('x', '99999'): # a button's, and the most days a typed one may have
+			press = buttons.PickPress('c', 's', period, pick.pack([0, 1, 2, 3, 4, 5, 98, 99]), (1 << 100) - 1, 'm2',
+				'a1b2')
+			button = buttons.pick_button('x', press)
+			self.assertEqual((buttons.parse(button.data), len(button.data) <= 64), (press, True))
 		self.assertEqual(pick.unpack(press.shown), [0, 1, 2, 3, 4, 5, 98, 99])
 		for data in ('k|c|0|x|0|0|z1|a1b2', 'k|c|0|x|0|0|p|a1b2', 'k|c|0|x|0|0|r-1|a1b2', 'k|c|0|x|0|0|s1|a1b2'):
 			self.assertIsNone(buttons.parse(data))
@@ -1623,15 +1625,42 @@ class Pickers(FinbotCase):
 
 	def test_compare_typed_with_tickers_has_the_tickers_button_too(self):
 		""".compare T1 T2 [period] answers with the period row and the tickers' + under its chart, those typed ticked
-		and shown; tickers the chat does not offer, or a period no button has, leave the chart its period buttons."""
+		and shown; tickers the chat does not offer leave the chart its period buttons."""
 		self.command('.compare T3 T1 1y')
 		self.assertEqual(self.labels(), [['7D', '1M', '● 1Y', 'Max', '+']])
 		kind, lines, rows = self.tap('+')
 		self.assertEqual([t for row in self.labels(rows) for t in row if t.startswith('✅')], ['✅ T1', '✅ T3'])
 		self.command('.compare T1 NOPE')
 		self.assertEqual(self.labels(), [['7D', '1M', '1Y', '● Max']])
-		self.command('.compare T1 T2 3m')
-		self.assertEqual(self.labels(), [['7D', '1M', '1Y', 'Max']])
+
+	def test_a_typed_period_no_button_has_is_kept_by_the_tickers_button(self):
+		""".price T1 3m has the + too, no period marked: ticking another and OK draw both over the 3 months typed, until
+		a period button is pressed; days that no chart covers have no picker."""
+		spans = []
+		real = charts.build
+		def build(*args, period=None, days=None):
+			"""The real builder, noting the span asked for."""
+			spans.append((period, days))
+			return real(*args, period=period, days=days)
+		self.patch(charts, 'build', build)
+		self.patch(charts, 'prime_in_background', lambda *args: None)
+		for cmd in ('.price T1 3m', '.compare T1 T2 3m'):
+			with self.subTest(cmd=cmd):
+				self.command(cmd)
+				self.assertEqual(self.labels(), [['7D', '1M', '1Y', 'Max', '+']])
+		self.tap('+')
+		self.tap('T3')
+		kind, lines, rows = self.tap('OK')
+		self.assertTrue(all(any(f'Co {name}' in line for line in lines) for name in ('T1', 'T2', 'T3')))
+		self.assertEqual(self.labels(rows), [['7D', '1M', '1Y', 'Max', '+']])
+		self.assertEqual(set(spans), {(None, 90)})
+		kind, lines, rows = self.tap('1M')
+		self.assertEqual((spans[-1], self.labels(rows)), (('m', None), [['7D', '● 1M', '1Y', 'Max', '+']]))
+		for cmd in ('.price 3m', '.compare 3m'): # with no ticker, the first answer is over the period typed too
+			self.command(cmd)
+			self.assertEqual((spans[-1], self.labels()), ((None, 90), [['7D', '1M', '1Y', 'Max', '+']]))
+		self.assertEqual([buttons.picker_period(days) for days in (None, 30, 90, 0, -7, 10 ** 5)],
+			['x', 'm', '90', None, None, None])
 
 	def test_every_chart_with_a_period_row_primes_its_other_periods(self):
 		"""Once a chart with period buttons is out, its other periods are drawn in the background: .compare,
