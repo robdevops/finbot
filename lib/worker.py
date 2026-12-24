@@ -227,7 +227,9 @@ def pick_content(service, chat, cmd, group, period, names):
 			return e.lines, None
 	if cmd == 't':
 		return holdings.prepare_treemap(names[0], holdings.grouping(group), service)
-	return charts.build('c', names, service, chat.key, period=period if period != '0' else 'x')
+	if period.isdigit() and int(period): # the days typed, which no button has
+		return charts.build('c', names, service, chat.key, days=int(period))
+	return charts.build('c', names, service, chat.key, period=period if period in buttons.PERIODS else 'x')
 
 def pick_answer(service, chat, message, cmd, group, period, names, rows, note=None):
 	"""The pressed picker message turned into the answer of its command for the item (a portfolio's) or items
@@ -569,10 +571,10 @@ def on_compare(request, args):
 
 def compare_picker(request, tickers, days):
 	""".price of the tickers typed, with the picker's buttons under the chart (the period row and the ticker picker),
-	where the tickers are among those it offers (held, else watched) and the period is one of the buttons: True when
-	it did; else False, and the chart has its period buttons alone."""
+	where the tickers are among those it offers (held, else watched), over any period (one no button has marks none):
+	True when it did; else False, and the chart has its period buttons alone."""
 	dest = request.dest
-	period = buttons.period_for_days(days, 'x' if days is None else None)
+	period = buttons.picker_period(days)
 	if period is None:
 		return False
 	try:
