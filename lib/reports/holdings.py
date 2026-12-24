@@ -107,8 +107,8 @@ def prepare_watchlist(service, chat, user, removing=()):
 		links.stock_line(ticker, quote, service)
 		for ticker, quote in sorted(market_data.items(), key=lambda item: item[1]['profile_title'].lower())]
 	if not lines:
-		return ['Watchlist is empty. Try ".watchlist add SYMBOL" to create it']
-	return [f"Hi {user}, I'm currently tracking:"] + lines
+		return [f'Watchlist is empty. Try "{formats.command(service, "watchlist")} add SYMBOL" to create it']
+	return [f"Hi {user}, I'm currently tracking:" if user else "I'm currently tracking:"] + lines
 
 def change_watchlist(service, chat, user, action, tickers):
 	"""Add tickers (Yahoo's symbols, as yahoo.symbols gives them) to a chat's watchlist ('add'), or remove them

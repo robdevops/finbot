@@ -8,6 +8,7 @@ import functools
 from lib import answer
 from lib import buttons
 from lib import config
+from lib import formats
 from lib import sharesight
 from lib import watchlist
 from lib.reports import holdings
@@ -40,7 +41,7 @@ def items(cmd, chat):
 	else:
 		found = sorted(sharesight.tickers() or watchlist.tickers(chat))
 	if not found:
-		raise answer.Answer("No tickers to pick from: .watchlist add SYMBOL adds one")
+		raise answer.Answer(f"No tickers to pick from: {formats.command(chat, 'watchlist')} add SYMBOL adds one")
 	return found[:MOST_ITEMS]
 
 def pack(numbers):
@@ -150,7 +151,8 @@ def watchlist_screen(service, chat, mask, user='', page=0, note=(), editing=True
 	rows = buttons.chunks(ticker_buttons(found, page, per_page, mask, button, 'e', ticked_tone=buttons.OFF), per_row)
 	rows.append(buttons.page_buttons(page, pages, lambda label, to: button(label, f"e{to}")) +
 		[button('Delete', 'd0'), button('Cancel', 'p0', mask=0)])
-	return list(note) + lines + ['', WATCHLIST_HINT], rows
+	hint = WATCHLIST_HINT.replace(' to red', '') if service == 'mcp' else WATCHLIST_HINT # Signalbot's selection colour
+	return list(note) + lines + ['', hint], rows
 
 def press_button(cmd, crc, group, period, shown, mask):
 	"""A picker screen's maker of buttons, `button(label, act, active=False, tone='', **changes)`: the press it makes

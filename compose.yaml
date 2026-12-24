@@ -17,8 +17,9 @@ services:
     volumes:
       - ../finbot-data:/data
       - /etc/finbot.env:/run/finbot.env:ro # checked before the bot starts
-    # ports: # push mode only, on the host's loopback, behind your reverse proxy
-    #   - 127.0.0.1:5000:5000
+    # ports: # on the host's loopback only
+    #   - 127.0.0.1:5000:5000 # push mode, behind your reverse proxy
+    #   - 127.0.0.1:8770:8770 # the MCP server for Signalbot: MCP_BIND=0.0.0.0:8770 in /etc/finbot.env
     logging:
       driver: ${FINBOT_LOG_DRIVER:-local} # journald where util/docker_setup.sh found one (it writes .env); else local
     # hardening: the bot needs none of what these take away

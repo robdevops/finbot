@@ -497,6 +497,8 @@ def prepare_help(service, botName, sections):
 	the other ways, which are messages, work only over the gateway."""
 	if service == 'discord':
 		example = None if config.env.DISCORD_OUTGOING_WEBHOOK else f'.price, or <{botName}> price'
+	elif service == 'mcp': # Signalbot's commands are its own: no other way to start them
+		example = None
 	else:
 		example = '<' + botName + '> trades' if service == 'slack' else botName + ' price'
 	return formats.sections(*([service.bold(heading + ":")] + lines for heading, lines in sections),

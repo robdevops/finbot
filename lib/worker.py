@@ -314,16 +314,20 @@ def answered(request, command, args):
 	"""Answer a command (a message's, or a job's: CommandJob) as its handler does what it was given (args): arguments
 	it cannot take (Usage, or more or fewer words than it takes: Command.fits) get its usage; an Answer (a portfolio
 	that is none, a ticker with no prices) is the reply, but nothing to show (answer.Nothing) only for a command or a
-	button: never in a job's run, on schedule or Run now. Any other failure raises."""
+	button: never in a job's run, on schedule or Run now. Any other failure raises. Returns how it went: 'usage',
+	'answer' (an Answer, or Nothing, posted or not), or '' for the handler's own reply."""
 	try:
 		if not command.fits(args):
 			raise Usage
 		command.handler(request, args)
 	except Usage:
 		request.reply([f"Usage: {slashed(line)}" for line in command.usage])
+		return 'usage'
 	except answer.Answer as e:
 		if not isinstance(e, answer.Nothing) or delivery.interactive(request.dest):
 			request.reply(e.lines)
+		return 'answer'
+	return ''
 
 @dataclasses.dataclass
 class Args:
@@ -460,8 +464,10 @@ def on_watchlist(request, args):
 
 def on_help(request, args):
 	""".help: every command (on Discord as its slash command, which works in both modes)."""
-	sections = help_sections(slash=request.service == 'discord')
-	request.reply(about.prepare_help(request.service, request.bot_name, sections))
+	sections = help_sections(slash=request.service in ('discord', 'mcp'))
+	if request.service == 'mcp': # no /jobs there: Signalbot's /schedule runs the reports
+		sections = [(heading, [line for line in lines if not line.startswith('/jobs')]) for heading, lines in sections]
+	request.reply(about.prepare_help(request.service, request.bot_name, [s for s in sections if s[1]]))
 
 def on_calendar(request, args):
 	""".earnings [period|SYMBOL] (also .earningsdividend, and .earnings & dividend, once the keyboard's): the coming
@@ -612,7 +618,7 @@ def send_picker(request, cmd, found, group, period, shown, mask):
 		request.reply(lines, chart, rows)
 	else: # nothing to draw (no holdings, too few prices): a photo all the same, which a press can turn into a chart
 		dest.chart(render.blank(), '\n'.join(lines), rows)
-	if cmd == 't' and pick.as_photo(dest, cmd) and delivery.interactive(dest): # the picker's other charts
+	if cmd == 't' and pick.as_photo(dest, cmd) and delivery.interactive(dest): # the picker's others
 		charts.prime_in_background(request.service, pick.treemaps(request.service, group, found, 0))
 	elif cmd == 'c' and chart:
 		prime_periods(dest, 'c', pick.shown_names(cmd, found, shown), period)

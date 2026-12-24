@@ -23,7 +23,9 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   it and starts it as `compose.yaml` does; all except for pull requests that change only README.md, CLAUDE.md, `doc/*.md` or `img/*.png`
   (install, compile, tests and the build are skipped; the allowlist in `.github/workflows/ci.yml` must never include a
   path a test reads). This cloud environment cannot reach `deb.debian.org`, so only CI builds the image.
-- Production runs the Debian system packages; `requirements.txt` is for pip/uv users and CI. The libraries in `requirements-optional.txt` are each imported only
+- Production runs the Debian system packages; `requirements.txt` is for pip/uv users and CI. The MCP server's SDK and
+  uvicorn are in no Debian package: the Docker image installs them from pip, every library pinned with its hash in
+  `requirements-mcp.lock` (its mcp and uvicorn at `requirements-optional.txt`'s versions: a test checks). The libraries in `requirements-optional.txt` are each imported only
   inside the code of the mode that needs it, never at module load (a test starts finbot with them all blocked).
 - A new setting goes in three places: a `Settings` field with its default (`lib/config.py`; its type says how it is
   read), `defaults/settings.conf` (commented out at its default, `#key=value`: the template sets nothing, and finbot
@@ -93,6 +95,22 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   buttons)`); each command gets the typing notice while it works. `process_request(message)` answers a message
   (`delivery.answering` is where), and `process_callback(press)` a press, by its handler (`pressing()`: `menu_press`,
   `pick_press`, `watchlist_press`, `chart_press`), its Answer a plain reply and any other failure reported once.
+- `lib/mcp_server.py`: finbot as an MCP server (doc/signalbot.md), for Signalbot or any MCP client, where `MCP_BIND`
+  is set (`start`, from bot.py: `serve` in a daemon thread, its own event loop, uvicorn): a tool per slash command
+  but /jobs, `{"text", "command"}`, run by `run` as a chat message would be through an `McpBot`
+  (`lib/mcp_transport.py`, the chat `mcp:owner`, one watchlist for every client; the `Markdown` dialect, named `mcp`),
+  its posts the answer (`content`: the texts, then the charts' PNGs), the last post's buttons in its `_meta`
+  (`declared`, pressed through the `press` tool: `press`, a handler of `worker.pressing` on an `McpBot`, whose edits
+  are kept as posts; what it can't do a toast); the model's `followed_stocks`; `_meta`'s
+  scheduled (nothing to show answers nothing) and fallback (Signalbot's /AAPL: only a report is answered); the bearer
+  token (`AUTH_TOKENS`, or `TOKEN_FILE` in DATA_DIR) and the Host (`MCP_ALLOWED_HOSTS`). The SDK and uvicorn are
+  imported inside its functions only. `util/signalbot_config.py` prints Signalbot's entry for it, and
+  `util/migrate_signalbot.py` each chat's jobs as Signalbot's commands (from `jobs.chat_jobs_of`, a chat's jobs as the
+  scheduler builds them), with `--apply` the watchlists merged into `mcp:owner` and the feed's records seeded. The event feed:
+  `lib/feed.py`, a log (`finbot_feed.json`, its charts in `DATA_DIR/feed`) served as the resource `finbot://feed`, its
+  charts by the `feed_chart` tool; its checks, `lib/reports/feed.py`, system jobs where `MCP_BIND` is set
+  (`jobs.feed_jobs`, each on its `feed_*` setting), run an event report into a `FeedBot` (`lib/mcp_transport.py`, the chat `mcp:feed`: its own record, the
+  MCP chat's watchlist, `watchlist.SHARED`) and append what it posts as one item.
 - `lib/reports/`: what finbot says. Scheduled (each has `run(chat, **kwargs)`, which posts to the chat, a command's or
   a job's (a system job's takes none); one whose job takes arguments has `job(argv)`, their parser, and `ARGUMENTS`,
   what `.jobs add` lists, and one without takes none (`jobs.job_args`, `jobs.takes`; `reports.optional_days` for a
@@ -216,7 +234,7 @@ An open PR takes in every commit pushed to its branch, so a PR opened for one sm
   to each network `test_sending`; Telegram's webhook and command menu `test_telegram_api`; job actions and arguments,
   the default jobs, the messages and DMs' jobs `test_schedule`; the scheduler, and `.jobs` and its menu in a chat
   `test_scheduler`; config `test_config`; charts `test_charts` (refresh goldens with `UPDATE_GOLDEN=1`); markets,
-  formats, links, buttons, schedules (`lib/when.py`), cache and state files `test_util`; data dir `test_datadir`; log levels, request lines and whole lines `test_edges`; chunking, git_version, and the docstring, stdout, line-width and no-pandas
+  formats, links, buttons, schedules (`lib/when.py`), cache and state files `test_util`; data dir `test_datadir`; the MCP server and Signalbot's entry `test_mcp`; log levels, request lines and whole lines `test_edges`; chunking, git_version, and the docstring, stdout, line-width and no-pandas
   checks `test_finbot`.
 
 ## Conventions

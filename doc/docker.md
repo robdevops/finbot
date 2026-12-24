@@ -1,7 +1,9 @@
 # Docker
 
 finbot runs in a container as it runs on a Debian host: the image is `debian:trixie-slim` with Debian's own `python3-*`
-packages, every optional library included, so it runs every network in either mode. The image holds only the code.
+packages, every optional library included, so it runs every network in either mode, and the MCP server for
+[Signalbot](signalbot.md): its SDK, which Debian doesn't package, comes from pip, each library pinned with its hash
+(`requirements-mcp.lock`). The image holds only the code.
 The configuration lives on the host, outside the image (the startup env in `/etc`, the data beside the Git checkout), so a rebuild or an update never touches it.
 
 ## Quick start
@@ -99,6 +101,28 @@ on the host's loopback only, by uncommenting `ports` in `compose.yaml`:
       - 127.0.0.1:5000:5000
 ```
 and put your reverse proxy in front of it, as each network's guide describes for a host install.
+
+## Signalbot (the MCP server)
+
+With [Signalbot](signalbot.md) on the same host, it reaches finbot's MCP server through a port published on the host's
+loopback, as push mode's is:
+1. In `/etc/finbot.env`, set `MCP_BIND=0.0.0.0:8770` (every interface inside the container, which only the published
+   port reaches) and `AUTH_TOKENS` to a long random token, such as `openssl rand -hex 32` makes; set the same token
+   as `FINBOT_MCP_TOKEN` in Signalbot's environment. (Unset, finbot makes one and keeps it in the data dir's
+   `finbot_mcp_token`, readable by root alone on the host.)
+2. Uncomment the MCP port in `compose.yaml`:
+   ```
+       ports:
+         - 127.0.0.1:8770:8770
+   ```
+3. `sudo docker compose up -d --build`; the log says `MCP: http://0.0.0.0:8770/mcp, answering Host 127.0.0.1, …`.
+4. Print Signalbot's entry and merge it into its MCP servers file, as [Signalbot](signalbot.md#setting-it-up) says:
+   ```
+   sudo docker compose exec finbot util/signalbot_config.py --url http://127.0.0.1:8770/mcp
+   ```
+
+Signalbot then uses `http://127.0.0.1:8770/mcp`: the Host it sends, `127.0.0.1`, is one finbot answers. A Signalbot on
+another machine needs a reverse proxy with TLS in front of the port, and its name in `MCP_ALLOWED_HOSTS`.
 
 ## Hardening
 

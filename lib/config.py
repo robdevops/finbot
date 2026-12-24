@@ -237,6 +237,20 @@ class _Reader:
 		self.errors.append(f"{name}={value!r} is not one of {', '.join(DARKMODES)} or hours such as 6pm-6am")
 		return default
 
+	def schedule(self, name, default):
+		"""A schedule as a chat types one ("weekdays at 4:30pm New York"), or off: as written; anything else is an
+		error, giving default."""
+		value = ' '.join(str(self.value(name, default)).split())
+		if value.lower() == 'off' or value == default: # a default is one (a test checks)
+			return value.lower() if value.lower() == 'off' else value
+		from lib import when # here, not at the top: when reads formats, which reads this module
+		try:
+			when.parse(value, 'UTC')
+			return value
+		except when.ScheduleError:
+			self.errors.append(f"{name}={value!r} is not off or a schedule such as weekdays at 4:30pm New York")
+			return default
+
 	def zone(self, name, default):
 		"""A time zone's name as zoneinfo knows it (Australia/Sydney, UTC); anything else is an error, giving default:
 		a zone read wrong would schedule every new job in UTC."""
@@ -284,6 +298,9 @@ class Env:
 	DISCORD_BOT_TOKEN: str = ''
 	DISCORD_OUTGOING_WEBHOOK: str = '' # the interactions endpoint URL (http mode); unset, finbot keeps to the gateway
 	DISCORD_PUBLIC_KEY: str = '' # the app's key, which checks the signature of each interaction posted to the endpoint
+	MCP_BIND: str = '' # host:port of the MCP server (doc/signalbot.md), such as 127.0.0.1:8770; '' for none
+	AUTH_TOKENS: str = '' # the MCP clients' bearer tokens, comma-separated; '' for one kept in DATA_DIR
+	MCP_ALLOWED_HOSTS: str = '' # Host names the MCP server answers besides 127.0.0.1, localhost and its own
 	data_dir: str = str(REPO_DIR / 'var') # DATA_DIR, else systemd's STATE_DIRECTORY: each chat's jobs, the watchlist,
 	# seen trades, ratings, settings.conf; a relative one is in the checkout, wherever finbot starts
 	cache_dir: str = str(REPO_DIR / 'var' / 'cache') # data_dir/cache
@@ -341,6 +358,17 @@ class Settings:
 	demote_volatile: bool = True
 	exchange_suffix: str = 'AX' # Yahoo's suffix for the local exchange: a bare ticker Yahoo does not know gets it
 	exclude_portfolios: tuple = () # portfolio ids
+	# the event feed's checks (lib/feed.py, where MCP_BIND is set), each a schedule as a chat types one, or off
+	feed_trades: str = 'every 20 mins from mon 9am to sat 3pm Sydney'
+	feed_rating: str = 'tue-sat at 9am Sydney'
+	feed_milestone: str = 'tue-sat at 9am Sydney'
+	feed_premarket_us: str = 'weekdays at 7:15am New York'
+	feed_midsession_au: str = 'weekdays at 1pm Sydney'
+	feed_midsession_us: str = 'weekdays at 12:45pm New York'
+	feed_close_au: str = 'weekdays at 4:30pm Sydney'
+	feed_close_hk: str = 'weekdays at 4:30pm Hong Kong'
+	feed_close_uk: str = 'weekdays at 5pm London'
+	feed_close_us: str = 'weekdays at 4:30pm New York'
 	future_days: int = 30
 	graph: bool = True
 	http_timeout: int = 18
@@ -376,12 +404,14 @@ def setting_values(values):
 		'darkmode': r.darkmode,
 		'hyperlinkProvider': lambda name, default: r.choice(name, default, ('google', 'yahoo')),
 		'log_level': lambda name, default: r.choice(name, default, LOG_LEVELS),
-		'timezone': r.zone}
+		'timezone': r.zone, **{name: r.schedule for name in FEED_SETTINGS}}
 	read = {field.name: readers.get(field.name, readers[field.type])(field.name, field.default)
 		for field in dataclasses.fields(Settings)}
 	r.check()
 	return Settings(**read)
 
+
+FEED_SETTINGS = tuple(field.name for field in dataclasses.fields(Settings) if field.name.startswith('feed_'))
 
 # settings.conf's keys: what a reload can change
 SETTING_KEYS = tuple(field.name for field in dataclasses.fields(Settings))

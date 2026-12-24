@@ -26,15 +26,16 @@ from lib import sharesight
 from lib import state
 from lib import transports
 from lib import when
-from lib.reports import cleanup, earnings, message, milestone, movers, performance, podcasts, rating, shorts, trades
+from lib.reports import cleanup, earnings, feed, message, milestone, movers, performance, podcasts, rating, shorts
+from lib.reports import trades
 from lib.reports import sharesight_warm, yahoo_warm
 
 # what a job may run, by name: a report module of finbot's own, whose run() is called with what its job() made of the
 # job's arguments; nothing else is ever called, imported or evaluated
 ACTIONS = {'earnings': earnings, 'message': message, 'milestone': milestone, 'movers': movers,
 	'performance': performance, 'podcasts': podcasts, 'rating': rating, 'shorts': shorts, 'trades': trades,
-	'cleanup': cleanup, 'sharesight_warm': sharesight_warm, 'yahoo_warm': yahoo_warm}
-SYSTEM_ACTIONS = ('cleanup', 'sharesight_warm', 'yahoo_warm') # the system's alone: a chat cannot schedule these
+	'cleanup': cleanup, 'sharesight_warm': sharesight_warm, 'yahoo_warm': yahoo_warm, 'feed': feed}
+SYSTEM_ACTIONS = ('cleanup', 'sharesight_warm', 'yahoo_warm', 'feed') # the system's alone: a chat cannot schedule these
 RENAMED = {'price': 'movers', 'cal': 'earnings'} # actions renamed: a job a chat added under the old name runs under
 # the new (.price is the line chart's name now, whose jobs are stored as compare's: worker.STORED)
 # the system jobs, in UTC: the Sharesight portfolios and holdings fetched afresh every 30 minutes (cached 40), the price
@@ -107,9 +108,43 @@ def start_thread(target, *args):
 	threading.Thread(target=target, args=args, daemon=True).start()
 
 
+def chat_jobs_of(chat, record, items):
+	"""A chat's jobs (by its key), from its record in JOBS_FILE: the default jobs (items, catalog.items' for this
+	finbot) but those it removed, each on or off as it set it, then those it added; an added job that is no longer a
+	job is logged and left out, and one added twice is one."""
+	gone = set(removed(record))
+	jobs = [make_job(item.action, item.args, item.schedule, chat, item_on(record, item.key), item.key, item.name)
+		for item in items if item.key not in gone]
+	added = record.get('jobs', [])
+	keys = set()
+	for entry in added if isinstance(added, list) else []:
+		try:
+			job = stored_job(chat, entry)
+		except ScheduleError as e:
+			log.warn(f'schedule: a job of {chat} left out: {e}')
+			continue
+		if job.key not in keys:
+			keys.add(job.key)
+			jobs.append(job)
+	return jobs
+
+
 def system_jobs():
-	"""The system jobs (SYSTEM), as Jobs."""
-	return [make_job(action, args, when.Schedule.from_json({**times, 'zone': 'UTC'})) for action, args, times in SYSTEM]
+	"""The system jobs (SYSTEM), as Jobs, and where MCP_BIND is set the event feed's checks (feed_jobs)."""
+	return [make_job(action, args, when.Schedule.from_json({**times, 'zone': 'UTC'})) for action, args, times in
+		SYSTEM] + (feed_jobs() if config.env.MCP_BIND else [])
+
+
+def feed_jobs():
+	"""The event feed's checks (lib/feed.py), each on the schedule its feed_<check> setting holds, in the zone it names
+	last, else the timezone setting's (as .jobs add reads one): none of one that is off, nor of trades where
+	Sharesight is not set up."""
+	jobs = []
+	for check in feed.CHECKS:
+		value = getattr(config.settings, f'feed_{check}')
+		if value != 'off' and (check != 'trades' or sharesight.configured()):
+			jobs.append(make_job('feed', (check,), when.parse(value, config.settings.timezone)))
+	return jobs
 
 
 def warm_now(scheduler):
@@ -365,23 +400,11 @@ class Scheduler:
 	def _load(self, changed=None):
 		"""load(), with the loading lock held."""
 		jobs = system_jobs()
+		system = len(jobs)
 		chats = self.stored_chats()
 		items = catalog.items(config.settings.country_code, sharesight.configured())
 		for chat, record in chats.items():
-			gone = set(removed(record))
-			jobs += [make_job(item.action, item.args, item.schedule, chat, item_on(record, item.key), item.key,
-				item.name) for item in items if item.key not in gone]
-			added = record.get('jobs', [])
-			keys = set()
-			for entry in added if isinstance(added, list) else []:
-				try:
-					job = stored_job(chat, entry)
-				except ScheduleError as e:
-					log.warn(f'schedule: a job of {chat} left out: {e}')
-					continue
-				if job.key not in keys:
-					keys.add(job.key)
-					jobs.append(job)
+			jobs += chat_jobs_of(chat, record, items)
 		with self.lock: # no run is recorded between reading the record and swapping it in
 			try:
 				last, problem = state.load(STATE_FILE), None
@@ -402,8 +425,8 @@ class Scheduler:
 			return log.info(f"schedule: {changed}: updated")
 		dms = sum(1 for key, record in chats.items() if isinstance(record, dict) and record.get('dm') is True or
 			is_dm(key))
-		log.info(f"schedule: {len(jobs) - len(SYSTEM)} jobs of {len(chats) - dms} group"
-			f" chat{'' if len(chats) - dms == 1 else 's'} and {dms} DM{'' if dms == 1 else 's'}, and {len(SYSTEM)}"
+		log.info(f"schedule: {len(jobs) - system} jobs of {len(chats) - dms} group"
+			f" chat{'' if len(chats) - dms == 1 else 's'} and {dms} DM{'' if dms == 1 else 's'}, and {system}"
 			" system jobs")
 
 	def stored_chats(self):

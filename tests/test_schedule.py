@@ -171,8 +171,8 @@ class JobArguments(unittest.TestCase):
 		for name, module in jobs.ACTIONS.items():
 			with self.subTest(name=name):
 				self.assertEqual(hasattr(module, 'job'), hasattr(module, 'ARGUMENTS'))
-				self.assertEqual(hasattr(module, 'job'), name in ('cleanup', 'message', 'performance', 'podcasts',
-					'movers'))
+				self.assertEqual(hasattr(module, 'job'), name in ('cleanup', 'feed', 'message', 'performance',
+					'podcasts', 'movers'))
 				if not hasattr(module, 'job'):
 					self.assertEqual((jobs.job_args(module, name, []), jobs.takes(module)), ((name, {}), ''))
 					with self.assertRaisesRegex(ValueError, 'no arguments'):

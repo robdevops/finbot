@@ -1,6 +1,7 @@
 """The .SYMBOL report: what Yahoo and Simply Wall St know about one company."""
 from itertools import pairwise
 import datetime
+from lib import answer
 from lib import log
 from lib import config
 from lib import formats
@@ -39,10 +40,11 @@ EXCHANGE_PAGES = { # Yahoo's name for an exchange: (the name shown, or None for 
 
 def prepare_profile_payload(service, user, ticker):
 	"""The .SYMBOL report: what Yahoo knows about one company (ticker: Yahoo's symbol), in sections a blank line apart.
-	A field Yahoo did not send leaves its line out, and a section with none its blank line."""
+	A field Yahoo did not send leaves its line out, and a section with none its blank line. A ticker Yahoo doesn't know
+	raises answer.Answer."""
 	market_data = yahoo.fetch_detail(ticker, 600)
 	if ticker not in market_data:
-		return [f"{user} 🛑 Beep Boop. I could not find {ticker}"]
+		raise answer.Answer(f"{user} 🛑 Beep Boop. I could not find {ticker}")
 	data = market_data[ticker]
 	state = data.get('marketState', '').rstrip()
 	exchange = data.get('profile_exchange', '').replace('NasdaqCM', 'Nasdaq').replace('NasdaqGS', 'Nasdaq')
