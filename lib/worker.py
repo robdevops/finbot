@@ -594,7 +594,8 @@ def picker(request, cmd, args):
 	dest = request.dest
 	group = {name: key for key, name in holdings.GROUPS.items()}.get(args.keyword, '0')
 	first = 'w' if cmd == 'c' and args.keyword != 'max' else 'x' # compare starts on 7D, unless asked for max
-	period = buttons.period_for_days(args.days, first) if cmd == 'c' else '0'
+	typed = buttons.picker_period(args.days) if args.days is not None else None
+	period = (typed or first) if cmd == 'c' else '0'
 	found = pick.items(cmd, dest.key)
 	shown, mask = pick.default(cmd, found)
 	send_picker(request, cmd, found, group, period, shown, mask)

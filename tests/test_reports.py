@@ -1656,6 +1656,9 @@ class Pickers(FinbotCase):
 		self.assertEqual(set(spans), {(None, 90)})
 		kind, lines, rows = self.tap('1M')
 		self.assertEqual((spans[-1], self.labels(rows)), (('m', None), [['7D', '● 1M', '1Y', 'Max', '+']]))
+		for cmd in ('.price 3m', '.compare 3m'): # with no ticker, the first answer is over the period typed too
+			self.command(cmd)
+			self.assertEqual((spans[-1], self.labels()), ((None, 90), [['7D', '1M', '1Y', 'Max', '+']]))
 		self.assertEqual([buttons.picker_period(days) for days in (None, 30, 90, 0, -7, 10 ** 5)],
 			['x', 'm', '90', None, None, None])
 
