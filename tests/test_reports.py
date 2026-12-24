@@ -34,7 +34,7 @@ class Commands(FinbotCase):
 				self.assertEqual(self.command(typed), self.command(same))
 		self.assertEqual(self.command('.movers session 7d')[0][1][0][:6], 'Usage:')
 		shown = [line for _, lines in worker.help_sections() for line in lines]
-		self.assertIn('/movers [percent|top|bottom|session|premarket] [period]', shown)
+		self.assertIn('/movers [percent|top|bottom|session|premarket] [period] [all]', shown)
 		self.assertFalse([line for line in shown if line.startswith(('/session', '/premarket'))])
 
 	def test_exdividend_is_the_ex_dividend_report(self):
@@ -259,6 +259,17 @@ class ReportFunctions(FinbotCase):
 		self.assertAlmostEqual(quote['market_cap_usd'], 1e11 / 1380.0) # US$72M
 		self.assertEqual(movers.trigger_bar('T1', quote, 5, {}), 5 * config.settings.volatility_multiplier)
 
+	def test_the_daily_movers_heading_says_at_close_only_once_the_market_has_closed(self):
+		"""While a market of the stocks is in session the daily list says 'so far', not 'at close'."""
+		for state, words in (('REGULAR', 'so far'), ('CLOSED', 'at close')):
+			with self.subTest(state=state):
+				self.patch(yahoo, 'fetch', lambda ts, state=state:
+					{t: market_entry(t) | {'marketState': state} for t in ts})
+				found = movers.moves(TICKERS[:3], 'interday', 1, interactive=True)
+				payload, chart = movers.report(TELEGRAM, found, 'interday', 1)
+				self.assertIn(words, payload[0])
+				self.assertIn(words, chart.title)
+
 	def test_a_short_top_list_repeats_none_of_its_best_as_the_worst(self):
 		"""With fewer than twice `top` stocks, the Bottom list leaves out those in the Top list (it repeated them), and
 		with none left there is no Bottom list and no gap in the chart; the subtitle says "over the past 3 months"."""
@@ -317,6 +328,61 @@ class ReportFunctions(FinbotCase):
 			with self.assertRaises(answer.Nothing) as nothing:
 				none()
 			self.assertEqual(nothing.exception.lines, [said])
+
+	def test_ps_lists_the_price_to_sales(self):
+		""".ps (and .ratio sales) lists every stock followed by its P/S, lowest first, to one decimal, no analysts
+		needed (sales are reported); bottom or reverse highest first; .ps SYMBOL one stock's; none at all is nothing."""
+		sales = {'T1': 4.2567, 'T2': 0.81, 'T3': None}
+		self.patch(watchlist, 'with_holdings', lambda chat: list(sales))
+		self.patch(yahoo, 'fetch', lambda ts: {t: market_entry(t) for t in ts})
+		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t) | {'recommend_analysts': 1} |
+			({'price_to_sales': sales[t]} if sales[t] is not None else {})})
+		charted, real = [], delivery.deliver
+		self.patch(delivery, 'deliver', lambda dest, report: charted.append(report) or real(dest, report))
+		for text, order in (('.ps', ['T2', 'T1']), ('.ratio sales', ['T2', 'T1']), ('.ps bottom', ['T1', 'T2']),
+				('.ps reverse', ['T1', 'T2']), ('.price to sales', ['T2', 'T1'])):
+			with self.subTest(text=text):
+				charted.clear()
+				self.command(text)
+				report = charted[0]
+				self.assertEqual([label for label, _ in report.chart.rows], order)
+				self.assertIn('P/S ratio', report.chart.title)
+				self.assertEqual(sorted(value for _, value in report.chart.rows), [0.8, 4.3]) # to one decimal
+		self.assertTrue(rankings.ratio_line(TELEGRAM, 'T1', 'ps').endswith('P/S: 4.3'))
+		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t)})
+		with self.assertRaises(answer.Nothing):
+			rankings.ratio_list(TELEGRAM, 'telegram:55', 'ps')
+
+	def test_all_lists_every_stock(self):
+		"""all, beside the other words in either order, lists every stock a ranking has, not its first 15 (or 10):
+		.ps all, .ps bottom all, .marketcap all, .buy all, .movers all; a word that isn't all is still a ticker."""
+		followed = [f'T{i}' for i in range(25)]
+		self.patch(watchlist, 'with_holdings', lambda chat: followed)
+		self.patch(yahoo, 'fetch', lambda ts: {t: market_entry(t) for t in ts})
+		self.patch(yahoo, 'fetch_detail', lambda t, *a, **k: {t: market_entry(t) | {'price_to_sales': 1 + int(t[1:])}})
+		reports, real = [], delivery.deliver
+		self.patch(delivery, 'deliver', lambda dest, report: reports.append(report) or real(dest, report))
+		def heading(text):
+			"""(the heading, how many stocks the chart shows) of what a command posts."""
+			reports.clear()
+			self.command(text)
+			chart = reports[0].chart
+			title = re.sub('<[^>]+>', '', str(reports[0].lines[0]))
+			return title, len([row for row in chart.rows if row[1] is not None]) if chart else len(reports[0].lines) - 1
+		self.assertEqual(heading('.ps'), ('Top 15 tracked stocks by P/S ratio', 15))
+		for text in ('.ps all', '.ps all bottom', '.ps reverse all', '.ratio sales all'):
+			with self.subTest(text=text):
+				title, count = heading(text)
+				self.assertEqual(count, 25)
+				self.assertTrue(title.startswith('All 25 tracked stocks by P/S ratio'), title)
+		self.assertEqual(heading('.ps bottom all')[0], 'All 25 tracked stocks by P/S ratio, highest first')
+		title, count = heading('.marketcap all')
+		self.assertTrue(title.startswith('All ') and count > 15, (title, count))
+		title, _ = heading('.movers all')
+		self.assertIn('tracked stocks by their move', title)
+		args = worker.read_args(worker.read('.ps all', '')[0], 'ps', 'all bottom')
+		self.assertEqual((args.all, args.keyword, args.words), (True, 'bottom', []))
+		self.assertEqual(worker.read('.stock all', '')[1].words, ['all']) # no list: a ticker
 
 	def test_ratio_takes_the_ratio_then_its_end_as_optional_words(self):
 		""".ratio lists the forward P/E, lowest first; current (trailing) or peg picks another ratio, and top, bottom,
@@ -1029,7 +1095,7 @@ class CommandJobs(FinbotCase):
 	def test_a_command_job_with_nothing_to_show_says_nothing(self):
 		"""A command with nothing to show (answer.Nothing) says so typed, but a job that runs it posts nothing, on
 		schedule or by Run now; .buy & sell posts the list there is, saying the other has none only typed."""
-		def rated(service, chat, actions, length=None, asked=True):
+		def rated(service, chat, actions, length=None, asked=True, everything=False):
 			"""Sell ratings, and no stock rated buy."""
 			if actions == ['buy']:
 				raise answer.Nothing('No tracked stocks rated buy')
@@ -1505,9 +1571,11 @@ class Pickers(FinbotCase):
 	def test_pick_data_carries_the_page_and_what_is_shown(self):
 		"""A button's data says its page and what the message shows (compare's eight tickers packed), within a button's
 		64 bytes with 100 items."""
-		press = buttons.PickPress('c', 's', 'x', pick.pack([0, 1, 2, 3, 4, 5, 98, 99]), (1 << 100) - 1, 'm2', 'a1b2')
-		button = buttons.pick_button('x', press)
-		self.assertEqual((buttons.parse(button.data), len(button.data) <= 64), (press, True))
+		for period in ('x', '99999'): # a button's, and the most days a typed one may have
+			press = buttons.PickPress('c', 's', period, pick.pack([0, 1, 2, 3, 4, 5, 98, 99]), (1 << 100) - 1, 'm2',
+				'a1b2')
+			button = buttons.pick_button('x', press)
+			self.assertEqual((buttons.parse(button.data), len(button.data) <= 64), (press, True))
 		self.assertEqual(pick.unpack(press.shown), [0, 1, 2, 3, 4, 5, 98, 99])
 		for data in ('k|c|0|x|0|0|z1|a1b2', 'k|c|0|x|0|0|p|a1b2', 'k|c|0|x|0|0|r-1|a1b2', 'k|c|0|x|0|0|s1|a1b2'):
 			self.assertIsNone(buttons.parse(data))
@@ -1557,15 +1625,42 @@ class Pickers(FinbotCase):
 
 	def test_compare_typed_with_tickers_has_the_tickers_button_too(self):
 		""".compare T1 T2 [period] answers with the period row and the tickers' + under its chart, those typed ticked
-		and shown; tickers the chat does not offer, or a period no button has, leave the chart its period buttons."""
+		and shown; tickers the chat does not offer leave the chart its period buttons."""
 		self.command('.compare T3 T1 1y')
 		self.assertEqual(self.labels(), [['7D', '1M', '● 1Y', 'Max', '+']])
 		kind, lines, rows = self.tap('+')
 		self.assertEqual([t for row in self.labels(rows) for t in row if t.startswith('✅')], ['✅ T1', '✅ T3'])
 		self.command('.compare T1 NOPE')
 		self.assertEqual(self.labels(), [['7D', '1M', '1Y', '● Max']])
-		self.command('.compare T1 T2 3m')
-		self.assertEqual(self.labels(), [['7D', '1M', '1Y', 'Max']])
+
+	def test_a_typed_period_no_button_has_is_kept_by_the_tickers_button(self):
+		""".price T1 3m has the + too, no period marked: ticking another and OK draw both over the 3 months typed, until
+		a period button is pressed; days that no chart covers have no picker."""
+		spans = []
+		real = charts.build
+		def build(*args, period=None, days=None):
+			"""The real builder, noting the span asked for."""
+			spans.append((period, days))
+			return real(*args, period=period, days=days)
+		self.patch(charts, 'build', build)
+		self.patch(charts, 'prime_in_background', lambda *args: None)
+		for cmd in ('.price T1 3m', '.compare T1 T2 3m'):
+			with self.subTest(cmd=cmd):
+				self.command(cmd)
+				self.assertEqual(self.labels(), [['7D', '1M', '1Y', 'Max', '+']])
+		self.tap('+')
+		self.tap('T3')
+		kind, lines, rows = self.tap('OK')
+		self.assertTrue(all(any(f'Co {name}' in line for line in lines) for name in ('T1', 'T2', 'T3')))
+		self.assertEqual(self.labels(rows), [['7D', '1M', '1Y', 'Max', '+']])
+		self.assertEqual(set(spans), {(None, 90)})
+		kind, lines, rows = self.tap('1M')
+		self.assertEqual((spans[-1], self.labels(rows)), (('m', None), [['7D', '● 1M', '1Y', 'Max', '+']]))
+		for cmd in ('.price 3m', '.compare 3m'): # with no ticker, the first answer is over the period typed too
+			self.command(cmd)
+			self.assertEqual((spans[-1], self.labels()), ((None, 90), [['7D', '1M', '1Y', 'Max', '+']]))
+		self.assertEqual([buttons.picker_period(days) for days in (None, 30, 90, 0, -7, 10 ** 5)],
+			['x', 'm', '90', None, None, None])
 
 	def test_every_chart_with_a_period_row_primes_its_other_periods(self):
 		"""Once a chart with period buttons is out, its other periods are drawn in the background: .compare,

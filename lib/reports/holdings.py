@@ -99,11 +99,8 @@ def prepare_treemap(portfolio_name, by, service, max_groups=8):
 	return payload, render.Chart('treemap', title, subtitle, tuple((label, tuple(held)) for label, held in rows),
 		source='Sharesight')
 
-def prepare_watchlist(service, chat, user, action=None, ticker=None, removing=()):
-	"""The .watchlist reply in a chat (by its key): the companies it watches, those of `removing` struck through, or one
-	line on adding ('add') or removing ('delete') a ticker (Yahoo's symbol, as yahoo.symbol gives it)."""
-	if action:
-		return [watchlist_change(service, chat, user, action, ticker)]
+def prepare_watchlist(service, chat, user, removing=()):
+	"""The .watchlist reply in a chat (by its key): the companies it watches, those of `removing` struck through."""
 	watched = watchlist.tickers(chat)
 	market_data = yahoo.fetch(watched) if watched else {}
 	lines = [service.strike(links.stock_line(ticker, quote, service)) if ticker in removing else
@@ -113,9 +110,14 @@ def prepare_watchlist(service, chat, user, action=None, ticker=None, removing=()
 		return ['Watchlist is empty. Try ".watchlist add SYMBOL" to create it']
 	return [f"Hi {user}, I'm currently tracking:"] + lines
 
-def watchlist_change(service, chat, user, action, ticker):
-	"""The reply to adding `ticker` (Yahoo's symbol) to a chat's watchlist, or removing it."""
-	quote = yahoo.fetch([ticker]).get(ticker) or {}
+def change_watchlist(service, chat, user, action, tickers):
+	"""Add tickers (Yahoo's symbols, as yahoo.symbols gives them) to a chat's watchlist ('add'), or remove them
+	('delete'): the reply, a line on each. Yahoo is asked about them all in one request."""
+	quotes = yahoo.fetch(list(tickers))
+	return [_change(service, chat, user, action, ticker, quotes.get(ticker) or {}) for ticker in tickers]
+
+def _change(service, chat, user, action, ticker, quote):
+	"""The line on adding a ticker to a chat's watchlist, or removing it, given its quote ({} when Yahoo has none)."""
 	link = links.finance_link(ticker, quote.get('profile_exchange') or ticker, service)
 	described = service.bold(f"{quote['profile_title']} ({link})" if quote.get('profile_title') else link)
 	if action == 'delete':

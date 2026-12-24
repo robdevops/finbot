@@ -8,12 +8,15 @@ from lib import answer
 from lib import net
 from lib import state
 from lib import delivery
+from lib import log
 
 NAMESPACES = {
 	"media": "http://search.yahoo.com/mrss/",
 	"itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd"
 }
 NEWEST = 5 # episodes posted per run at most: the other new ones (on a first run, say) are only recorded as seen
+TITLES = 'finbot_podcast_titles.json' # each feed's title by its URL, which .jobs names its jobs by
+TITLE_MOST = 40 # characters of a feed's title kept for its name in .jobs
 
 def get_seen_filename(url):
 	"""The state file, in the data directory, of the episodes of this feed already seen (by each chat)."""
@@ -65,11 +68,36 @@ def media_link(item):
 			return element.attrib["url"]
 	return None
 
-def fetch_new_episodes(feed_url, seen):
-	"""The feed's episodes whose guid is not in `seen`, newest first, each with its guid."""
+def fetch_channel(feed_url):
+	"""The feed's <channel>, its title noted for .jobs (note_title). Raises where there is none."""
 	channel = fetch_and_parse_feed(feed_url).find("channel")
 	if channel is None:
 		raise RuntimeError("No <channel> element found")
+	note_title(feed_url, channel.findtext("title"))
+	return channel
+
+def note_title(feed_url, title):
+	"""Keep a feed's title, its spaces collapsed and cut to TITLE_MOST characters, for .jobs to name its jobs by:
+	written only where it is new or has changed; a feed without one keeps whatever was kept."""
+	title = ' '.join((title or '').split())
+	if len(title) > TITLE_MOST:
+		title = title[:TITLE_MOST - 1].rstrip() + '…'
+	if not title or state.load(TITLES, {}).get(feed_url) == title:
+		return
+	with state.edit(TITLES, {}) as titles:
+		titles[feed_url] = title
+
+def added(feed_url):
+	"""A job of this feed was just added: read the feed now, so .jobs names the job by its title at once. A feed that
+	cannot be read now is named by its hash until a run reads it."""
+	try:
+		fetch_channel(feed_url)
+	except Exception as e:
+		log.warn(f"podcasts: no title yet for {feed_url}: {e}")
+
+def fetch_new_episodes(feed_url, seen):
+	"""The feed's episodes whose guid is not in `seen`, newest first, each with its guid."""
+	channel = fetch_channel(feed_url)
 	podcast_name = (channel.findtext("title") or "Podcast").strip()
 	episodes = []
 	for item in channel.findall("item"):
@@ -116,7 +144,8 @@ def job(argv):
 	"""A scheduled run's arguments: (label, run's keyword arguments); a bad one raises ValueError with the usage."""
 	match argv:
 		case [feed_url]:
-			# the label matches the seen file's name
-			return 'podcasts ' + hashlib.md5(feed_url.encode()).hexdigest()[:8], {'feed_url': feed_url}
+			# the feed's title where one has been read (note_title), else the hash that names its seen file
+			name = state.load(TITLES, {}).get(feed_url) or hashlib.md5(feed_url.encode()).hexdigest()[:8]
+			return f'podcasts {name}', {'feed_url': feed_url}
 		case _:
 			raise ValueError(ARGUMENTS)

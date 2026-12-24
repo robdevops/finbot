@@ -32,7 +32,7 @@ Where:
 ```
 /stock symbol
 /beta
-/buysell
+/buysell [all]
 /earnings [period|symbol]
 /help
 /holdings [portfolio]
@@ -40,15 +40,15 @@ Where:
 /jobs enable|disable|delete|run [number]
 /jobs add report [argument] [schedule]
 /jobs add reminder schedule "text"
-/marketcap [symbol|top|bottom]
-/movers [percent|top|bottom|session|premarket] [period]
+/marketcap [symbol|top|bottom] [all]
+/movers [percent|top|bottom|session|premarket] [period] [all]
 /performance [period] [portfolio]
 /price [symbol...] [period]
-/ratio [symbol] [forward|current|peg] [top|bottom|negative|reverse]
+/ratio [symbol] [forward|current|peg|sales] [top|bottom|negative|reverse] [all]
 /shorts [percent|symbol]
 /trades [period] [portfolio]
 /treemap [portfolio] [sector|industry|country|currency|market]
-/watchlist [add|del symbol]
+/watchlist [add|del symbol ...]
 /who symbol
 ```
 
@@ -65,7 +65,7 @@ The bot answers commands in every chat it is in. By default, it fetches its upda
 * A watch list per chat, which anyone in it can change, picked up by the reports there
 * Listing of portfolios and portfolio performance
 * A treemap of a portfolio (`/treemap portfolio [sector|industry|country|currency|market]`): the treemap tiles each holding by value, grouped and coloured by industry (the default), sector, country (its market's, as two letters, with a flag in the caption), currency or market
-* Buttons to pick from where a command takes a portfolio or tickers and is typed without them: `/treemap`, `/holdings` (the first portfolio alphabetically; a treemap by industry, or by the grouping typed) and `/price` (the first ticker, over 7D unless a period or `max` is typed) answer at once, with the buttons under the chart: portfolios four to a row and `/treemap`'s Grouped by button after them, which opens a menu of Country, Currency, Industry, Market and Sector with OK last (the one shown marked; a choice redoes the chart in place and keeps the menu open, OK returns to the portfolios); for tickers the period row, ending in `+` to the tickers (those held, else the chat's watchlist) with `◀` `▶` pages: up to 8 ticked (drawn in the network's selection colour), which OK draws (a ninth is refused with a message to the presser alone, the chart left as it is). With one ticker ticked, `+` clears it, so that the first tick picks afresh. Another portfolio or ticker, a grouping or a period redoes the chart in place (a tick or a page of tickers changes only the buttons, on Telegram and Discord), and a `/treemap` draws its other charts in the background so the next press is quick. `/price T1 T2 [period]` typed with tickers gets the same period row and `+` when the tickers are among those held (else watched) and the period is a button one. Every chart with a period row, from any command, draws its other periods in the background once it is sent, so a period press is quick. Thirty-two items make a page (fewer on Discord, which holds five rows of five buttons). A job of one posts the same, buttons and all (but draws no charts ahead)
+* Buttons to pick from where a command takes a portfolio or tickers and is typed without them: `/treemap`, `/holdings` (the first portfolio alphabetically; a treemap by industry, or by the grouping typed) and `/price` (the first ticker, over 7D unless a period or `max` is typed) answer at once, with the buttons under the chart: portfolios four to a row and `/treemap`'s Grouped by button after them, which opens a menu of Country, Currency, Industry, Market and Sector with OK last (the one shown marked; a choice redoes the chart in place and keeps the menu open, OK returns to the portfolios); for tickers the period row, ending in `+` to the tickers (those held, else the chat's watchlist) with `◀` `▶` pages: up to 8 ticked (drawn in the network's selection colour), which OK draws (a ninth is refused with a message to the presser alone, the chart left as it is). With one ticker ticked, `+` clears it, so that the first tick picks afresh. Another portfolio or ticker, a grouping or a period redoes the chart in place (a tick or a page of tickers changes only the buttons, on Telegram and Discord), and a `/treemap` draws its other charts in the background so the next press is quick. `/price T1 T2 [period]` typed with tickers gets the same period row and `+` when the tickers are among those held (else watched), whatever the period: one that no button has (`3m`) is kept as `+` changes the tickers, until a period button is pressed. Every chart with a period row, from any command, draws its other periods in the background once it is sent, so a period press is quick. Thirty-two items make a page (fewer on Discord, which holds five rows of five buttons). A job of one posts the same, buttons and all (but draws no charts ahead)
 * Listing of holdings sorted by various attributes 
 * Running the other stock reports on demand
 
@@ -256,14 +256,14 @@ Command:
 /shorts [percent]
 ```
 
-### ratio (pe, peg)
+### ratio (pe, peg, ps)
 ![Forward PE report in Slack](../img/finbot_fpe.png?raw=true "Forward PE report in Slack")
 
-List the stocks followed by a ratio: `/ratio` is the forward P/E, lowest first; `/ratio current` the trailing P/E (`current` or `trailing`), of the earnings reported; `/ratio peg` the PEG. Then, optionally, the end: `top` (the default), `bottom` or `reverse` for the highest first, or `negative`, in either order: `/ratio peg reverse`, `/ratio current negative`. A ticker (`/ratio T1`) gets its own figures. `/pe` and `/peg` still work when typed, as `/ratio` and `/ratio peg` (only `/ratio` is in the slash menu); Telegram's keyboard has `.pe` and `.peg`. A forward P/E and a PEG are analysts' estimates (of earnings, of their growth), so their lists take only stocks covered by at least `min_analysts` analysts (7 by default; see `settings.conf`), as `/buy` and `/sell` do; a trailing P/E is no estimate, so every stock counts.
+List the stocks followed by a ratio: `/ratio` is the forward P/E, lowest first; `/ratio current` the trailing P/E (`current` or `trailing`), of the earnings reported; `/ratio peg` the PEG; `/ratio sales` the price to sales (P/S, to one decimal). Then, optionally, the end: `top` (the default), `bottom` or `reverse` for the highest first, or `negative`, in either order: `/ratio peg reverse`, `/ratio current negative`. A ticker (`/ratio T1`) gets its own figures. `all` lists every stock, not the first 15 (`/ps all`, `/pe bottom all`); so do `/marketcap all`, `/buy all` (and `/sell`, `/buysell`) and `/movers all`, every stock by its move. `/pe`, `/peg` and `/ps` still work when typed, as `/ratio`, `/ratio peg` and `/ratio sales` (only `/ratio` is in the slash menu): `/ps bottom` lists the highest P/S first; Telegram's keyboard has `.pe` and `.peg`. A forward P/E and a PEG are analysts' estimates (of earnings, of their growth), so their lists take only stocks covered by at least `min_analysts` analysts (7 by default; see `settings.conf`), as `/buy` and `/sell` do; a trailing P/E and a P/S are no estimates, so every stock counts.
 
 Command:
 ```
-/ratio [SYMBOL] [forward|current|peg] [top|bottom|negative|reverse]
+/ratio [SYMBOL] [forward|current|peg|sales] [top|bottom|negative|reverse] [all]
 ```
 
 ### Price
@@ -288,7 +288,7 @@ Show the top recommended buys and sells, by Yahoo Finance analysts rating, among
 
 Command:
 ```
-/buysell
+/buysell [all]
 ```
 
 ### Marketcap
@@ -298,7 +298,7 @@ List the top (or bottom) stocks by market cap, in US dollars: market caps in oth
 
 Command:
 ```
-/marketcap [top|bottom|SYMBOL]
+/marketcap [top|bottom|SYMBOL] [all]
 ```
 
 ### Consensus rating changes
@@ -322,5 +322,6 @@ Command (with an Edit button, where the chat has buttons: it offers each ticker,
 /watchlist
 ```
 ```
-/watchlist [add|del] [symbol]
+/watchlist [add|del] [symbol ...]
 ```
+Several symbols can be added or deleted at once (`/watchlist add AAPL MSFT BHP.AX`): the reply has a line on each, and one that is not found does not stop the others.
